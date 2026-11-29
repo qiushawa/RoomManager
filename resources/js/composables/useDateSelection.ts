@@ -3,9 +3,13 @@
  * 管理基準日期、週日期計算、導航等
  */
 
-import type { WeekDate } from '@/types';
-import { formatDateForDisplay, formatDateToYYYYMMDD, getWeekDates } from '@/utils';
 import { API_ENDPOINTS } from '@/constants';
+import type { WeekDate } from '@/types';
+import {
+    formatDateForDisplay,
+    formatDateToYYYYMMDD,
+    getWeekDates,
+} from '@/utils';
 import { router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 
@@ -17,13 +21,16 @@ export interface UseDateSelectionOptions {
 }
 
 export function useDateSelection(options: UseDateSelectionOptions) {
-    const { initialDate, targetRoomCode, navigationMode, onDateChange } = options;
+    const { initialDate, targetRoomCode, navigationMode, onDateChange } =
+        options;
 
     // 基準日期
     const baseDate = ref<Date>(new Date(initialDate));
 
     // 當前日期 YYYY-MM-DD 格式
-    const currentDateYYYYMMDD = computed(() => formatDateToYYYYMMDD(baseDate.value));
+    const currentDateYYYYMMDD = computed(() =>
+        formatDateToYYYYMMDD(baseDate.value),
+    );
 
     // 顯示用日期格式
     const displayDate = computed(() => formatDateForDisplay(baseDate.value));
@@ -40,12 +47,9 @@ export function useDateSelection(options: UseDateSelectionOptions) {
 
     // 監聽外部傳入的日期變化
     const watchFiltersDate = (getDate: () => string) => {
-        watch(
-            getDate,
-            (newDateStr) => {
-                baseDate.value = new Date(newDateStr);
-            }
-        );
+        watch(getDate, (newDateStr) => {
+            baseDate.value = new Date(newDateStr);
+        });
     };
 
     // 切換週
@@ -87,16 +91,12 @@ export function useDateSelection(options: UseDateSelectionOptions) {
             query.room_code = roomCode;
         }
 
-        router.get(
-            API_ENDPOINTS.home(),
-            query,
-            {
-                preserveState: true,
-                preserveScroll: true,
-                only: ['allOccupiedData', 'filters'],
-                replace: true,
-            }
-        );
+        router.get(API_ENDPOINTS.home(), query, {
+            preserveState: true,
+            preserveScroll: true,
+            only: ['allOccupiedData', 'filters'],
+            replace: true,
+        });
     };
 
     return {

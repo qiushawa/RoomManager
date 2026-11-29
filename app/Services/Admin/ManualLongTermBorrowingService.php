@@ -4,7 +4,6 @@ namespace App\Services\Admin;
 
 use App\Models\Booking;
 use App\Models\CourseSchedule;
-use App\Models\Semester;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -21,10 +20,10 @@ class ManualLongTermBorrowingService
      * @param array<string,mixed> $validated
      * @return array{created_count:int,rejected_count:int,has_slot_resolutions:bool}
      */
-    public function create(array $validated, Semester $currentSemester, int $managerId): array
+    public function create(array $validated, int $managerId): array
     {
         $periodToSlotId = $this->longTermCourseScheduleService->buildPeriodToSlotIdMap(true);
-        $analysis = $this->manualLongTermConflictService->analyzeConflicts($validated, $currentSemester, $periodToSlotId);
+        $analysis = $this->manualLongTermConflictService->analyzeConflicts($validated, $periodToSlotId);
         $conflictResolution = $validated['conflict_resolution'] ?? [];
         $slotResolutions = collect($validated['slot_resolutions'] ?? [])
             ->mapWithKeys(fn ($value, $key) => [(string) $key => (string) $value])
@@ -249,7 +248,6 @@ class ManualLongTermBorrowingService
         foreach ($slotGroupsByDay as $weekday => $slotGroups) {
             foreach ($slotGroups as $slotIds) {
                 $rows[] = [
-                    'semester_id' => (int) $currentSemester->id,
                     'classroom_id' => (int) $validated['classroom_id'],
                     'type' => 'manual',
                     'teacher_name' => (string) $validated['teacher_name'],

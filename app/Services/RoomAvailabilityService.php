@@ -6,7 +6,6 @@ use App\Models\Booking;
 use App\Models\Classroom;
 use App\Models\TimeSlot;
 use App\Models\Holiday;
-use App\Models\Semester;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -27,15 +26,17 @@ class RoomAvailabilityService
 
     /**
      * 取得特定教室、日期範圍內的佔用狀況
+     *
+     * @param int|null $excludeBookingId 排除的短期申請（管理端檢視某筆申請時，不把它自己算成佔用）
      */
-    public function getOccupiedData(int $classroomId, Carbon $startDate, Carbon $endDate): array
+    public function getOccupiedData(int $classroomId, Carbon $startDate, Carbon $endDate, ?int $excludeBookingId = null): array
     {
         $room = Classroom::find($classroomId);
         if (!$room) {
             return [];
         }
 
-        return $this->calculateOccupancy($room, $startDate, $endDate);
+        return $this->calculateOccupancy($room, $startDate, $endDate, null, $excludeBookingId);
     }
 
     /**
@@ -55,7 +56,7 @@ class RoomAvailabilityService
         return $result;
     }
 
-    private function calculateOccupancy(Classroom $room, Carbon $startDate, Carbon $endDate, ?Collection $holidays = null): array
+    private function calculateOccupancy(Classroom $room, Carbon $startDate, Carbon $endDate, ?Collection $holidays = null, ?int $excludeBookingId = null): array
     {
         if (is_null($holidays)) {
             $holidays = Holiday::whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get();
@@ -63,16 +64,14 @@ class RoomAvailabilityService
 
         $room->loadMissing([
             'bookings.bookingDates.timeSlots',
-            'courseSchedules.semester',
             'courseSchedules.timeSlots',
         ]);
 
-        // 取得與日期範圍重疊的學期
-        $semesters = Semester::overlapping($startDate, $endDate);
-
         // 先將短期借用依日期索引，避免每一天都重新掃描所有 booking。
         $bookingsByDate = [];
-        $activeBookings = $room->bookings->whereIn('status_enum', Booking::activeStatusEnums());
+        $activeBookings = $room->bookings
+            ->whereIn('status_enum', Booking::activeStatusEnums())
+            ->when($excludeBookingId !== null, fn ($bookings) => $bookings->where('id', '!=', $excludeBookingId));
         foreach ($activeBookings as $booking) {
             $status = $booking->status_enum === Booking::STATUS_PENDING ? Booking::STATUS_PENDING : Booking::STATUS_APPROVED;
             $bookingLevel = (int) ($booking->level ?? Booking::levelForStatus($status));
@@ -122,39 +121,21 @@ class RoomAvailabilityService
                 continue;
             }
 
-            // --- 判斷日期落在哪個學期 ---
-            $currentSemester = $semesters->first(function ($sem) use ($currentDate) {
-                return $currentDate->between($sem->start_date, $sem->end_date);
-            });
-
-            // 檢查固定課表 (僅在學期內，且課表屬於該學期)
-            if ($currentSemester) {
-                $dayOfWeek = $currentDate->dayOfWeekIso;
-                $courses = $room->courseSchedules
-                    ->where('semester_id', $currentSemester->id)
-                    ->where('day_of_week', $dayOfWeek)
-                    ->filter(function ($course) use ($currentDate, $currentSemester) {
-                        $effectiveStart = $course->start_date
-                            ? Carbon::parse($course->start_date)
-                            : Carbon::parse($currentSemester->start_date);
-                        $effectiveEnd = $course->end_date
-                            ? Carbon::parse($course->end_date)
-                            : Carbon::parse($currentSemester->end_date);
-
-                        return $currentDate->between($effectiveStart, $effectiveEnd);
-                    });
-                foreach ($courses as $course) {
-                    $slots = $course->timeSlots->pluck('name')->values()->all();
-                    $scheduleLevel = $this->resolveSchedulePriorityLevel((string) ($course->type ?? 'manual'));
-                    foreach ($slots as $slot) {
-                        $occupiedSlots->push([
-                            'slot' => $slot,
-                            'status' => 'course',
-                            'level' => $scheduleLevel,
-                            'title' => $course->course_name,
-                            'instructor' => $course->teacher_name
-                        ]);
-                    }
+            // 檢查固定課表與長期借用：只看課程自身的生效期間（上課週），與學期無關
+            $courses = $room->courseSchedules
+                ->where('day_of_week', $currentDate->dayOfWeekIso)
+                ->filter(fn ($course) => $course->isActiveOn($dateStr));
+            foreach ($courses as $course) {
+                $slots = $course->timeSlots->pluck('name')->values()->all();
+                $scheduleLevel = $this->resolveSchedulePriorityLevel((string) ($course->type ?? 'manual'));
+                foreach ($slots as $slot) {
+                    $occupiedSlots->push([
+                        'slot' => $slot,
+                        'status' => 'course',
+                        'level' => $scheduleLevel,
+                        'title' => $course->course_name,
+                        'instructor' => $course->teacher_name
+                    ]);
                 }
             }
 

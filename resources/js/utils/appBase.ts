@@ -15,7 +15,9 @@ export function getAppUrl(): string {
         if (typeof document === 'undefined') {
             cachedAppUrl = '';
         } else {
-            const meta = document.querySelector(`meta[name="${APP_URL_META_NAME}"]`) as HTMLMetaElement | null;
+            const meta = document.querySelector(
+                `meta[name="${APP_URL_META_NAME}"]`,
+            ) as HTMLMetaElement | null;
             cachedAppUrl = (meta?.content || '').trim();
         }
         hasCachedAppUrl = true;
@@ -39,7 +41,9 @@ export function getAppBasePath(): string {
                     if (path === '/' || path === '') {
                         cachedAppBasePath = '';
                     } else {
-                        cachedAppBasePath = path.endsWith('/') ? path.slice(0, -1) : path;
+                        cachedAppBasePath = path.endsWith('/')
+                            ? path.slice(0, -1)
+                            : path;
                     }
                 } catch {
                     cachedAppBasePath = '';
@@ -54,7 +58,11 @@ export function getAppBasePath(): string {
 
 export function withBase(path: string): string {
     if (!path) return path;
-    if (/^(https?:)?\/\//.test(path) || path.startsWith('mailto:') || path.startsWith('tel:')) {
+    if (
+        /^(https?:)?\/\//.test(path) ||
+        path.startsWith('mailto:') ||
+        path.startsWith('tel:')
+    ) {
         return path;
     }
 

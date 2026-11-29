@@ -1,22 +1,75 @@
 <template>
-    <section class="flex flex-col gap-5">
-        <Transition name="fade">
-            <div
-                v-if="importErrorMessage || importForm.errors.classroom_ids || importServerError || previewError"
-                class="flex items-start gap-3 rounded-xl border border-red-500/15 bg-red-500/8 px-4 py-3"
-            >
-                <svg class="mt-0.5 h-4 w-4 shrink-0 text-red-400/70" viewBox="0 0 16 16" fill="currentColor">
-                    <path fill-rule="evenodd" d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM0 8a8 8 0 1116 0A8 8 0 010 8zm7.25-3.25a.75.75 0 011.5 0v4a.75.75 0 01-1.5 0v-4zm.75 7a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/>
-                </svg>
-                <span class="text-xs text-red-400/80">
-                    {{ importErrorMessage || importForm.errors.classroom_ids || importServerError || previewError }}
-                </span>
-            </div>
-        </Transition>
+    <section class="admin-panel overflow-hidden">
+        <div
+            v-if="importErrorMessage || previewError"
+            class="flex items-start gap-2 border-b px-4 py-2 text-[13px]"
+            :class="TONE_CLASSES.danger"
+            role="alert"
+        >
+            <TriangleAlert
+                class="mt-0.5 h-3.5 w-3.5 shrink-0"
+                aria-hidden="true"
+            />
+            {{ importErrorMessage || previewError }}
+        </div>
 
-        <div class="flex flex-col gap-3">
+        <!-- 匯入期間 -->
+        <div
+            class="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[200px_200px_1fr] sm:items-end"
+        >
+            <div>
+                <label
+                    for="import-start"
+                    class="mb-1.5 block text-xs font-medium text-a-text-muted"
+                    >課表開始日期</label
+                >
+                <input
+                    id="import-start"
+                    v-model="importForm.start_date"
+                    type="date"
+                    required
+                    min="1912-08-01"
+                    :disabled="
+                        previewLoading ||
+                        importForm.processing ||
+                        revokingImports
+                    "
+                    class="admin-control admin-num w-full px-2"
+                />
+            </div>
+            <div>
+                <label
+                    for="import-end"
+                    class="mb-1.5 block text-xs font-medium text-a-text-muted"
+                    >課表結束日期</label
+                >
+                <input
+                    id="import-end"
+                    v-model="importForm.end_date"
+                    type="date"
+                    required
+                    :min="importForm.start_date || undefined"
+                    :disabled="
+                        previewLoading ||
+                        importForm.processing ||
+                        revokingImports
+                    "
+                    class="admin-control admin-num w-full px-2"
+                />
+            </div>
+            <p v-if="sourceTermLabel" class="pb-1.5 text-xs text-a-text-muted">
+                校方課表來源：<span class="text-a-text-body">{{
+                    sourceTermLabel
+                }}</span>
+            </p>
+        </div>
+
+        <!-- 教室選擇（依館別） -->
+        <div class="divide-y divide-a-border border-t border-a-border">
             <ImportBuildingPanel
-                v-for="buildingCode in buildingOrder.filter((b) => (classroomsByBuilding[b]?.length ?? 0) > 0)"
+                v-for="buildingCode in buildingOrder.filter(
+                    (b) => (classroomsByBuilding[b]?.length ?? 0) > 0,
+                )"
                 :key="buildingCode"
                 :building-code="buildingCode"
                 :building-label="buildingLabels[buildingCode] ?? buildingCode"
@@ -27,106 +80,135 @@
             />
         </div>
 
-        <Transition name="fade">
-            <div
-                v-if="isAwaitingImportConfirmation"
-                class="flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3"
-            >
-                <svg class="h-4 w-4 shrink-0 text-emerald-400/70" viewBox="0 0 16 16" fill="currentColor">
-                    <path fill-rule="evenodd" d="M8 1.5a6.5 6.5 0 100 13 6.5 6.5 0 000-13zM0 8a8 8 0 1116 0A8 8 0 010 8zm4.72 3.72a.75.75 0 001.06 1.06L8 10.56l2.22 2.22a.75.75 0 101.06-1.06L9.06 9.5l2.22-2.22a.75.75 0 00-1.06-1.06L8 8.44 5.78 6.22a.75.75 0 00-1.06 1.06L6.94 9.5l-2.22 2.22z" clip-rule="evenodd"/>
-                </svg>
-                <span class="text-xs text-emerald-400/80">已完成預覽，可點「查看預覽」進入彈窗確認後匯入。</span>
-            </div>
-        </Transition>
-
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-a-divider pt-4">
-            <div class="flex flex-wrap items-center gap-2">
-                <button
-                    type="button"
-                    class="flex items-center gap-1.5 rounded-lg border border-a-border-2 px-3 py-1.5 text-xs text-a-text-muted transition-colors hover:border-a-border-card hover:text-a-text"
-                    @click="clearSelectedClassrooms"
-                >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M2 4h12M5 4V2h6v2M6 7v5M10 7v5M3 4l1 9h8l1-9"/>
-                    </svg>
-                    清空選取
-                </button>
-
-                <button
-                    type="button"
-                    :disabled="revokingImports || selectedImportedClassrooms.length === 0"
-                    class="flex items-center gap-1.5 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-500 transition-colors hover:border-red-500/40 hover:bg-red-500/15 disabled:cursor-not-allowed disabled:opacity-50"
-                    @click="revokeSelectedImports"
-                >
-                    <svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 2h4m-7 3h10m-8 0v7a1 1 0 001 1h4a1 1 0 001-1V5"/>
-                    </svg>
-                    {{ revokingImports ? '撤回中...' : `撤回已匯入(${selectedImportedClassrooms.length})` }}
-                </button>
-            </div>
-
-            <div class="flex items-center gap-2.5">
-                <Transition name="fade">
-                    <span
-                        v-if="selectedClassroomIds.length > 0"
-                        class="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-medium tabular-nums text-primary"
-                    >
-                        已選 {{ selectedClassroomIds.length }} 間
-                    </span>
-                </Transition>
-
-                <button
-                    type="button"
-                    :disabled="previewLoading || importForm.processing || selectedClassroomIds.length === 0"
-                    class="flex items-center gap-2 rounded-xl bg-primary px-5 py-2 text-sm font-medium text-white shadow-lg shadow-primary/20 transition-all hover:bg-primary-dark hover:shadow-primary/30 disabled:cursor-not-allowed disabled:opacity-40"
-                    @click="handleImportAction"
-                >
-                    <svg
-                        v-if="previewLoading || importForm.processing"
-                        class="h-3.5 w-3.5 animate-spin"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                    >
-                        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4"/>
-                    </svg>
-                    {{ importActionLabel }}
-                </button>
-            </div>
+        <div
+            v-if="isAwaitingImportConfirmation"
+            class="flex items-center gap-2 border-t px-4 py-2 text-[13px]"
+            :class="TONE_CLASSES.success"
+            role="status"
+        >
+            <Check class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            已完成預覽，可點「查看預覽」確認後匯入。
         </div>
 
-        <BaseModal :show="importPreviewModalOpen" size="xl" @close="closeImportPreviewModal">
-            <div
-                class="border-b border-a-divider px-6 py-4"
-                :class="isDark ? 'bg-a-surface-2' : 'bg-transparent'"
+        <!-- 底部操作列 -->
+        <div
+            class="flex flex-wrap items-center gap-2 border-t border-a-border bg-a-bg px-4 py-3"
+        >
+            <button
+                type="button"
+                class="admin-btn"
+                :disabled="selectedClassroomIds.length === 0"
+                @click="clearSelectedClassrooms"
             >
-                <h3 class="text-base font-bold text-a-text">匯入課表預覽</h3>
-                <p class="mt-1 text-sm text-a-text-muted">共 {{ previewSchedules.length }} 筆，確認內容後再正式匯入。</p>
+                清空選取
+            </button>
+            <button
+                type="button"
+                :disabled="
+                    revokingImports ||
+                    previewLoading ||
+                    importForm.processing ||
+                    selectedImportedClassrooms.length === 0
+                "
+                class="admin-btn admin-btn--danger"
+                @click="revokeSelectedImports"
+            >
+                <LoaderCircle
+                    v-if="revokingImports"
+                    class="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                />
+                {{
+                    revokingImports
+                        ? '撤回中…'
+                        : `撤回已匯入（${selectedImportedClassrooms.length}）`
+                }}
+            </button>
+
+            <span
+                v-if="selectedClassroomIds.length > 0"
+                class="ml-auto text-xs text-a-text-muted"
+            >
+                已選
+                <span class="admin-num font-medium text-a-text-body">{{
+                    selectedClassroomIds.length
+                }}</span>
+                間
+            </span>
+            <button
+                type="button"
+                :disabled="
+                    previewLoading ||
+                    importForm.processing ||
+                    revokingImports ||
+                    selectedClassroomIds.length === 0
+                "
+                class="admin-btn admin-btn--lg admin-btn--primary"
+                :class="selectedClassroomIds.length > 0 ? '' : 'ml-auto'"
+                @click="handleImportAction"
+            >
+                <LoaderCircle
+                    v-if="previewLoading || importForm.processing"
+                    class="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                />
+                {{ importActionLabel }}
+            </button>
+        </div>
+
+        <BaseModal
+            :show="importPreviewModalOpen"
+            size="xl"
+            @close="closeImportPreviewModal"
+        >
+            <div class="border-b border-a-border px-5 py-3">
+                <h3 class="text-sm font-semibold text-a-text">匯入課表預覽</h3>
+                <p class="admin-num mt-0.5 text-xs text-a-text-muted">
+                    共 {{ previewSchedules.length }} 筆 · 有效期間
+                    {{ importForm.start_date }} – {{ importForm.end_date }}
+                </p>
+                <p
+                    v-if="importErrorMessage"
+                    role="alert"
+                    class="mt-1.5 text-xs"
+                    :class="TONE_TEXT_CLASSES.danger"
+                >
+                    {{ importErrorMessage }}
+                </p>
             </div>
 
-            <div class="max-h-[70vh] overflow-y-auto px-6 py-4">
-                <ImportPreviewTable :classrooms="classrooms" :preview-schedules="previewSchedules" />
+            <div class="max-h-[70vh] overflow-y-auto">
+                <ImportPreviewTable
+                    :classrooms="classrooms"
+                    :preview-schedules="previewSchedules"
+                    :time-slots="timeSlots"
+                />
             </div>
 
             <div
-                class="flex items-center justify-end gap-2 border-t border-a-divider px-6 py-4"
-                :class="isDark ? 'bg-a-surface' : 'bg-transparent'"
+                class="flex items-center justify-end gap-2 border-t border-a-border bg-a-surface px-5 py-3"
             >
                 <button
                     type="button"
-                    class="rounded-lg border border-a-border-2 px-4 py-2 text-sm text-a-text-muted transition-colors hover:border-a-border-card hover:text-a-text"
+                    class="admin-btn admin-btn--lg"
                     @click="closeImportPreviewModal"
                 >
                     關閉
                 </button>
                 <button
                     type="button"
-                    :disabled="importForm.processing || previewSchedules.length === 0"
-                    class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                    :disabled="
+                        importForm.processing || previewSchedules.length === 0
+                    "
+                    class="admin-btn admin-btn--lg admin-btn--primary"
                     @click="submitImport"
                 >
-                    {{ importForm.processing ? '匯入中...' : '確認匯入' }}
+                    <LoaderCircle
+                        v-if="importForm.processing"
+                        class="h-3.5 w-3.5 animate-spin"
+                        aria-hidden="true"
+                    />
+                    {{ importForm.processing ? '匯入中…' : '確認匯入' }}
                 </button>
             </div>
         </BaseModal>
@@ -134,25 +216,30 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { router, useForm } from '@inertiajs/vue3';
 import { BaseModal } from '@/components';
 import { ImportBuildingPanel, ImportPreviewTable } from '@/components/admin';
-import { useAdminTheme } from '@/composables';
+import { TONE_CLASSES, TONE_TEXT_CLASSES } from '@/constants/bookingWorkspace';
 import type {
     BuildingCode,
     BuildingOption,
     ClassroomOption,
+    ImportedCourseRange,
     PreviewSchedule,
+    TimeSlotOption,
 } from '@/types';
 import { getRoomBuildingCode, withBase } from '@/utils';
+import { router, useForm } from '@inertiajs/vue3';
+import { Check, LoaderCircle, TriangleAlert } from 'lucide-vue-next';
+import { computed, ref, watch } from 'vue';
 
 const props = defineProps<{
     classrooms: ClassroomOption[];
     buildingOptions: BuildingOption[];
+    /** 已匯入課表的期間（依教室） */
+    importedCourseRanges: ImportedCourseRange[];
+    /** 預覽表把時段 id 轉成節次顯示 */
+    timeSlots?: TimeSlotOption[];
 }>();
-
-const { isDark } = useAdminTheme();
 
 const selectedClassroomIds = ref<number[]>([]);
 const importErrorMessage = ref('');
@@ -163,7 +250,9 @@ const isAwaitingImportConfirmation = ref(false);
 const importPreviewModalOpen = ref(false);
 const revokingImports = ref(false);
 
-const buildingOrder = computed<BuildingCode[]>(() => props.buildingOptions.map((item) => item.code));
+const buildingOrder = computed<BuildingCode[]>(() =>
+    props.buildingOptions.map((item) => item.code),
+);
 const buildingLabels = computed<Record<string, string>>(() => {
     return props.buildingOptions.reduce<Record<string, string>>((acc, item) => {
         acc[item.code] = item.label;
@@ -171,13 +260,61 @@ const buildingLabels = computed<Record<string, string>>(() => {
     }, {});
 });
 
-const importForm = useForm<{ classroom_ids: number[] }>({
-    classroom_ids: [],
+const importForm = useForm({
+    classroom_ids: [] as number[],
+    start_date: '',
+    end_date: '',
+});
+/** 校方課表查詢用的學年／學期代碼（由開始日推算，只用於查詢校方系統，與系統的學期資料無關） */
+const importTerm = computed(() => {
+    if (!importForm.start_date) return null;
+
+    // 校方查詢參數以 8 月開始新學年，2 月開始下學期。
+    const [year, month] = importForm.start_date.split('-').map(Number);
+    const academicYear = year - 1911 - Number(month < 8);
+    const semester = month >= 8 || month === 1 ? 1 : 2;
+    return `${academicYear}-${semester}`;
+});
+const importRangeLabel = computed(() =>
+    importForm.start_date
+        ? `${importForm.start_date} – ${importForm.end_date || importForm.start_date} 期間`
+        : '尚未結束',
+);
+const sourceTermLabel = computed(() => {
+    if (!importTerm.value) return '';
+    const [year, semester] = importTerm.value.split('-');
+    return `${year} 學年 ${semester === '1' ? '上學期' : '下學期'}`;
+});
+/** 「已匯入」：與目前填寫的課表期間重疊（未填期間時：尚未結束的匯入課表） */
+const importRange = computed(() => {
+    const today = new Date().toLocaleDateString('sv-SE');
+    return {
+        start: importForm.start_date || today,
+        end: importForm.end_date || importForm.start_date || '9999-12-31',
+    };
+});
+const classroomsWithImportStatus = computed(() => {
+    const { start, end } = importRange.value;
+    const importedIds = new Set(
+        props.importedCourseRanges
+            .filter(
+                (range) => range.start_date <= end && range.end_date >= start,
+            )
+            .map((range) => range.classroom_id),
+    );
+    return props.classrooms.map((room) => ({
+        ...room,
+        has_imported: importedIds.has(room.id),
+    }));
 });
 
-const selectedClassroomSet = computed(() => new Set(selectedClassroomIds.value.map((id) => Number(id))));
+const selectedClassroomSet = computed(
+    () => new Set(selectedClassroomIds.value.map((id) => Number(id))),
+);
 const selectedImportedClassrooms = computed(() => {
-    return props.classrooms.filter((room) => selectedClassroomSet.value.has(room.id) && room.has_imported);
+    return classroomsWithImportStatus.value.filter(
+        (room) => selectedClassroomSet.value.has(room.id) && room.has_imported,
+    );
 });
 
 const importActionLabel = computed(() => {
@@ -191,23 +328,28 @@ const classroomsByBuilding = computed<Record<string, ClassroomOption[]>>(() => {
     const grouped: Record<string, ClassroomOption[]> = {};
 
     for (const code of buildingOrder.value) {
-        grouped[code] = props.classrooms.filter((room) => getRoomBuildingCode(room) === code);
+        grouped[code] = classroomsWithImportStatus.value.filter(
+            (room) => getRoomBuildingCode(room) === code,
+        );
     }
 
     return grouped;
 });
 
-const importServerError = computed(() => {
-    const errors = importForm.errors as Record<string, string | undefined>;
-    return errors.import ?? '';
-});
-
-watch(selectedClassroomIds, () => {
-    previewSchedules.value = [];
-    previewError.value = '';
-    isAwaitingImportConfirmation.value = false;
-    importPreviewModalOpen.value = false;
-});
+watch(
+    [
+        selectedClassroomIds,
+        () => importForm.start_date,
+        () => importForm.end_date,
+    ],
+    () => {
+        previewSchedules.value = [];
+        previewError.value = '';
+        importErrorMessage.value = '';
+        isAwaitingImportConfirmation.value = false;
+        importPreviewModalOpen.value = false;
+    },
+);
 
 function toggleClassroomSelection(room: ClassroomOption) {
     importErrorMessage.value = '';
@@ -224,7 +366,9 @@ function toggleClassroomSelection(room: ClassroomOption) {
 function selectAllInBuilding(buildingCode: BuildingCode) {
     importErrorMessage.value = '';
     const ids = classroomsByBuilding.value[buildingCode].map((room) => room.id);
-    selectedClassroomIds.value = Array.from(new Set([...selectedClassroomIds.value, ...ids]));
+    selectedClassroomIds.value = Array.from(
+        new Set([...selectedClassroomIds.value, ...ids]),
+    );
 }
 
 function clearSelectedClassrooms() {
@@ -247,15 +391,35 @@ async function previewImport() {
         previewError.value = '請至少選擇一間教室。';
         return;
     }
+    if (!importForm.start_date || !importForm.end_date) {
+        previewError.value = '請填寫課表的開始及結束日期。';
+        return;
+    }
+    if (importForm.end_date < importForm.start_date) {
+        previewError.value = '課表結束日期須為開始日期或之後。';
+        return;
+    }
     previewLoading.value = true;
     previewSchedules.value = [];
     isAwaitingImportConfirmation.value = false;
     try {
         const payloadIds = selectedClassroomIds.value.map((id) => Number(id));
-        const response = await window.axios.post(withBase('/admin/long-term-borrowing/preview'), {
-            classroom_ids: payloadIds,
-        });
-        const schedules = (response?.data?.schedules ?? []) as PreviewSchedule[];
+        const { start_date, end_date } = importForm;
+        const response = await window.axios.post(
+            withBase('/admin/long-term-borrowing/preview'),
+            {
+                classroom_ids: payloadIds,
+                start_date,
+                end_date,
+            },
+        );
+        if (
+            payloadIds.length !== selectedClassroomIds.value.length ||
+            !payloadIds.every((id) => selectedClassroomSet.value.has(id))
+        )
+            return;
+        const schedules = (response?.data?.schedules ??
+            []) as PreviewSchedule[];
         previewSchedules.value = schedules;
         if (schedules.length === 0) {
             previewError.value = '預覽成功，但未取得可匯入課表。';
@@ -265,10 +429,13 @@ async function previewImport() {
         importPreviewModalOpen.value = true;
     } catch (error: any) {
         const backendMessage =
-            error?.response?.data?.errors?.import?.[0]
-            || error?.response?.data?.errors?.classroom_ids?.[0]
-            || error?.response?.data?.message;
-        previewError.value = backendMessage || '預覽失敗，請確認匯入服務與參數設定。';
+            error?.response?.data?.errors?.import?.[0] ||
+            error?.response?.data?.errors?.start_date?.[0] ||
+            error?.response?.data?.errors?.end_date?.[0] ||
+            error?.response?.data?.errors?.classroom_ids?.[0] ||
+            error?.response?.data?.message;
+        previewError.value =
+            backendMessage || '預覽失敗，請確認匯入服務與參數設定。';
     } finally {
         previewLoading.value = false;
     }
@@ -282,7 +449,10 @@ async function handleImportAction() {
         return;
     }
 
-    if (isAwaitingImportConfirmation.value && previewSchedules.value.length > 0) {
+    if (
+        isAwaitingImportConfirmation.value &&
+        previewSchedules.value.length > 0
+    ) {
         importPreviewModalOpen.value = true;
         return;
     }
@@ -300,7 +470,9 @@ function submitImport() {
         importErrorMessage.value = '請先完成課表預覽，再進行匯入。';
         return;
     }
-    importForm.classroom_ids = selectedClassroomIds.value.map((id) => Number(id));
+    importForm.classroom_ids = selectedClassroomIds.value.map((id) =>
+        Number(id),
+    );
     importForm.post(withBase('/admin/long-term-borrowing/import'), {
         preserveScroll: true,
         onSuccess: () => {
@@ -310,9 +482,10 @@ function submitImport() {
             isAwaitingImportConfirmation.value = false;
             importPreviewModalOpen.value = false;
         },
-        onError: () => {
-            importErrorMessage.value = '匯入失敗，請確認匯入服務與參數設定。';
-            isAwaitingImportConfirmation.value = false;
+        onError: (errors) => {
+            importErrorMessage.value =
+                Object.values(errors)[0] ||
+                '匯入失敗，請確認匯入服務與參數設定。';
             importPreviewModalOpen.value = true;
         },
     });
@@ -326,7 +499,11 @@ async function revokeSelectedImports() {
     }
 
     const roomCodes = targetRooms.map((room) => room.code).join('、');
-    if (!confirm(`確定要撤回以下教室的課表匯入嗎？\n${roomCodes}\n此操作將刪除其本學期所有匯入記錄。`)) {
+    if (
+        !confirm(
+            `確定要撤回以下教室的課表匯入嗎？\n${roomCodes}\n此操作將刪除這些教室在 ${importRangeLabel.value} 的匯入課表。`,
+        )
+    ) {
         return;
     }
 
@@ -336,7 +513,15 @@ async function revokeSelectedImports() {
     const failedCodes: string[] = [];
     for (const room of targetRooms) {
         try {
-            await window.axios.delete(withBase(`/admin/long-term-borrowing/import/${room.id}`));
+            await window.axios.delete(
+                withBase(`/admin/long-term-borrowing/import/${room.id}`),
+                {
+                    params: {
+                        start_date: importForm.start_date || undefined,
+                        end_date: importForm.end_date || undefined,
+                    },
+                },
+            );
         } catch {
             failedCodes.push(room.code);
         }
@@ -354,15 +539,3 @@ async function revokeSelectedImports() {
     router.reload();
 }
 </script>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-    transition: opacity 0.2s ease, transform 0.2s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-    opacity: 0;
-    transform: translateY(-4px);
-}
-</style>

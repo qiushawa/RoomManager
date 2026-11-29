@@ -2,7 +2,9 @@
 
 namespace App\Mail;
 
+use App\Mail\Concerns\UsesMailTemplate;
 use App\Models\Booking;
+use App\Services\Mail\MailTemplates;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -10,7 +12,10 @@ use Illuminate\Queue\SerializesModels;
 
 class BookingStatusUpdated extends Mailable
 {
-    use SerializesModels;
+    use SerializesModels, UsesMailTemplate;
+
+    /** 對應「系統設定 → 系統郵件」的郵件類型 */
+    public const TEMPLATE = MailTemplates::BOOKING_STATUS;
 
     public Booking $booking;
 
@@ -37,10 +42,8 @@ class BookingStatusUpdated extends Mailable
         $this->booking = $booking;
         $this->statusLabel = $this->resolveStatusLabel($booking->status_enum);
         $this->statusColor = $this->resolveStatusColor($booking->status_enum);
-        $this->dateSummary = $booking->getDateSummaryData('Y年m月d日', true);
-        $this->dateSchedules = $booking->getDateSlotSchedules('Y年m月d日');
-        $this->totalSlotCount = collect($this->dateSchedules)
-            ->sum(fn (array $schedule) => count($schedule['slots']));
+        // 內容與日期格式依系統設定（未設定時與原本相同）
+        $this->useTemplate();
     }
 
     protected function resolveStatusLabel(?string $statusEnum): string
@@ -66,7 +69,7 @@ class BookingStatusUpdated extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: sprintf('【教室借用系統】您的借用申請%s', $this->statusLabel),
+            subject: $this->tpl['subject'],
         );
     }
 
@@ -81,6 +84,8 @@ class BookingStatusUpdated extends Mailable
                 'dateSummary' => $this->dateSummary,
                 'dateSchedules' => $this->dateSchedules,
                 'totalSlotCount' => $this->totalSlotCount,
+                'tpl' => $this->tpl,
+                'mailFormat' => $this->mailFormat,
             ],
         );
     }

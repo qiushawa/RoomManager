@@ -6,6 +6,7 @@ use App\Events\BookingCreatedEvent;
 use App\Mail\BookingSubmitted;
 use App\Mail\AdminBookingSubmitted;
 use App\Models\Booking;
+use App\Services\SystemSettings;
 use Illuminate\Support\Facades\Mail;
 
 class SendBookingCreatedEmailListener
@@ -35,9 +36,10 @@ class SendBookingCreatedEmailListener
                 ->queue(new BookingSubmitted($booking, $timeSlotNames));
         }
 
-        $adminEmail = env('MAIL_TO');
-        if (! empty($adminEmail)) {
-            Mail::to($adminEmail)
+        // 收件人由後台「系統設定」管理（未設定時沿用 .env 的 MAIL_TO）
+        $adminEmails = app(SystemSettings::class)->adminNotificationEmails();
+        if (! empty($adminEmails)) {
+            Mail::to($adminEmails)
                 ->queue(new AdminBookingSubmitted($booking, $timeSlotNames));
         }
     }

@@ -19,7 +19,8 @@ class CourseScheduleFactory extends Factory
     public function definition(): array
     {
         return [
-            'semester_id' => \App\Models\Semester::factory(),
+            'start_date' => now()->startOfMonth()->toDateString(),
+            'end_date' => now()->addMonths(4)->endOfMonth()->toDateString(),
             'classroom_id' => Classroom::factory(),
             'course_name' => $this->faker->jobTitle() . '課程',
             'teacher_name' => $this->faker->name(),

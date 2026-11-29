@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Blacklist;
 use App\Models\BlacklistReason;
 use App\Models\Borrower;
+use App\Models\Classroom;
 use App\Models\Semester;
+use App\Services\SystemSettings;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -16,6 +18,7 @@ class AdminBlacklistController extends Controller
     {
         $query = Blacklist::with([
             'borrower:id,identity_code,name,department',
+            'classroom:id,code',
             'blacklistDetails.reason:id,reason',
         ]);
 
@@ -37,6 +40,7 @@ class AdminBlacklistController extends Controller
                     'borrower_identity_code' => $blacklist->borrower?->identity_code,
                     'borrower_name' => $blacklist->borrower?->name,
                     'borrower_department' => $blacklist->borrower?->department,
+                    'classroom_code' => $blacklist->classroom?->code,
                     'banned_until' => $blacklist->banned_until?->format('Y-m-d'),
                     'reasons' => $blacklist->blacklistDetails
                         ->map(fn ($detail) => $detail->reason?->reason)
@@ -51,7 +55,9 @@ class AdminBlacklistController extends Controller
             'blacklistReasons' => BlacklistReason::query()
                 ->orderBy('id')
                 ->get(['id', 'reason']),
+            'classrooms' => Classroom::query()->orderBy('code')->get(['id', 'code', 'name']),
             'defaultBannedUntil' => $this->resolveDefaultBlacklistEndDate(),
+            'defaultBannedUntilHint' => $this->defaultBlacklistHint(),
             'storeBlacklistUrl' => route('admin.users.blacklist.store'),
             'filters' => $request->only(['search']),
         ]);
@@ -61,6 +67,7 @@ class AdminBlacklistController extends Controller
     {
         $validated = $request->validate([
             'identity_code' => ['required', 'string', 'exists:borrowers,identity_code'],
+            'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
             'reason_ids' => ['required', 'array', 'min:1'],
             'reason_ids.*' => ['integer', 'distinct', 'exists:blacklist_reasons,id'],
             'banned_until' => ['nullable', 'date'],
@@ -76,9 +83,12 @@ class AdminBlacklistController extends Controller
             ->unique()
             ->values();
 
-        DB::transaction(function () use ($borrower, $bannedUntilDate, $reasonIds): void {
+        $classroomId = isset($validated['classroom_id']) ? (int) $validated['classroom_id'] : null;
+
+        DB::transaction(function () use ($borrower, $bannedUntilDate, $reasonIds, $classroomId): void {
             $blacklist = Blacklist::create([
                 'borrower_id' => $borrower->id,
+                'classroom_id' => $classroomId,
                 'banned_until' => $bannedUntilDate . ' 23:59:59',
             ]);
 
@@ -90,8 +100,25 @@ class AdminBlacklistController extends Controller
         return back()->with('success', '黑名單已新增。');
     }
 
+    private function defaultBlacklistHint(): string
+    {
+        $default = app(SystemSettings::class)->blacklistDefault();
+
+        return $default['mode'] === SystemSettings::BLACKLIST_MODE_DAYS
+            ? "預設為停權 {$default['days']} 天（可在系統設定修改）"
+            : '預設為目前學期結束日（可在系統設定修改）';
+    }
+
+    /**
+     * 未指定停權日期時的預設值（後台「系統設定」可選：到本學期結束，或固定天數）。
+     */
     private function resolveDefaultBlacklistEndDate(): string
     {
+        $default = app(SystemSettings::class)->blacklistDefault();
+        if ($default['mode'] === SystemSettings::BLACKLIST_MODE_DAYS) {
+            return now()->addDays($default['days'])->toDateString();
+        }
+
         $semester = Semester::findByDate(now())
             ?? Semester::query()
                 ->whereDate('end_date', '>=', now()->toDateString())

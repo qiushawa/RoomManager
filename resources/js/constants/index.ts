@@ -16,16 +16,16 @@ export const SHOW_STEP_PROGRESS_VERTICAL = 0;
  */
 export const STATUS_COLORS = {
     // 後端持久化狀態 (對應 OccupiedStatus 型別)
-    approved: 'bg-warning/90',    // 橘黃色 - 已借出
-    pending: 'bg-info/90',        // 水藍色 - 申請中
-    course: 'bg-neutral/90',      // 深灰色 - 課程使用
-    holiday: 'bg-danger/90',      // 紅色 - 假日
+    approved: 'bg-warning/90', // 橘黃色 - 已借出
+    pending: 'bg-info/90', // 水藍色 - 申請中
+    course: 'bg-neutral/90', // 深灰色 - 課程使用
+    holiday: 'bg-danger/90', // 紅色 - 假日
     conflict_short_term_pending: 'bg-amber-500/90',
     conflict_short_term_approved: 'bg-purple-500/90',
     conflict_schedule: 'bg-red-500/90',
     // 前端 UI 狀態
-    default: 'bg-gray-400/90',    // 灰色 - 無資料時的預設
-    selected: 'bg-success',       // 綠色 - 使用者選取中
+    default: 'bg-gray-400/90', // 灰色 - 無資料時的預設
+    selected: 'bg-success', // 綠色 - 使用者選取中
 } as const;
 
 /**
@@ -51,9 +51,9 @@ export const STATUS_LABELS = {
 
 /** 動畫時長設定 (毫秒) */
 export const ANIMATION_DURATION = {
-    highlight: 5000,      // 高亮持續時間
-    fadeIn: 300,          // 淡入動畫
-    modal: 200,           // 模態框動畫
+    highlight: 5000, // 高亮持續時間
+    fadeIn: 300, // 淡入動畫
+    modal: 200, // 模態框動畫
 } as const;
 
 /** API 端點 */
@@ -64,17 +64,29 @@ export const API_ENDPOINTS = {
     bookingsSearch: () => withBase('/bookings/search'),
 } as const;
 
+export { CLASSROOM_STATUS_TABS } from './admin';
+export type { AdminTableHeader, StatusTabOption } from './admin';
 export {
-    CLASSROOM_STATUS_TABS,
-    BOOKING_TABLE_HEADERS,
-    BOOKING_STATUS_TABS,
-    BORROWING_RECORD_STATUS_TABS,
-    RECORD_TABLE_HEADERS,
-    REVIEW_TABLE_HEADERS,
-} from './admin';
+    BOOKING_STATUS_CONFIG,
+    BOOKING_TABLE_COLUMNS,
+    CONFLICT_TYPE_CONFIG,
+    getBookingStatusMeta,
+    QUICK_FLAG_LABELS,
+    REJECTION_REASON_MAX_LENGTH,
+    REJECTION_REASON_PRESETS,
+    TODO_ITEMS,
+    TONE_CLASSES,
+    TONE_TEXT_CLASSES,
+    WORKSPACE_STATUS_TABS,
+} from './bookingWorkspace';
+export type {
+    BookingStatusMeta,
+    StatusTab,
+    TodoItemConfig,
+    Tone,
+} from './bookingWorkspace';
 export {
     LONG_TERM_BUILDING_LABELS,
     LONG_TERM_BUILDING_ORDER,
     LONG_TERM_WEEKDAY_OPTIONS,
 } from './longTermBorrowing';
-export type { AdminTableHeader, StatusTabOption } from './admin';

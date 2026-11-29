@@ -42,7 +42,7 @@ class HomeController extends Controller
         // 注意：這裡前端需要用到 code，請確保你的 Classroom 查詢有 select 'code'
         // 只獲取啟用的教室，並且只選取必要的欄位 (id, name, code)
         $buildings = [];
-        $buildingConfigs = collect(config('school.buildings', []));
+        $buildingConfigs = collect(app(\App\Services\SystemSettings::class)->buildings());
 
         foreach ($buildingConfigs as $config) {
             $prefixes = collect($config['match_prefixes'] ?? [])

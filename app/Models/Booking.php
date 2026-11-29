@@ -55,6 +55,7 @@ class Booking extends Model
         'rejected_by',
         'approved_at',
         'rejected_at',
+        'rejection_reason',
     ];
 
     protected $casts = [

@@ -1,6 +1,10 @@
 export type BookingCancellationMode = 'confirm' | 'result';
 
-export type BookingCancellationState = 'confirm' | 'cancelled' | 'locked' | 'missing';
+export type BookingCancellationState =
+    | 'confirm'
+    | 'cancelled'
+    | 'locked'
+    | 'missing';
 
 export interface BookingCancellationSummary {
     borrower_name: string;
