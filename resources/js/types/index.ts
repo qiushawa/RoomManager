@@ -41,9 +41,14 @@ export interface OccupiedItem {
     remaining_count?: number;
     conflict_key?: string;
     booking_id?: number;
+    /** 即使表格允許點選佔用格，此格仍不可選（例如長期借用表格中的既有課表） */
+    locked?: boolean;
 }
 
-export type OccupiedData = Record<string, Record<string, OccupiedItem | OccupiedStatus>>;
+export type OccupiedData = Record<
+    string,
+    Record<string, OccupiedItem | OccupiedStatus>
+>;
 
 export interface HighlightInfo {
     date: string;

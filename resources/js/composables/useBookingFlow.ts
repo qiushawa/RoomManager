@@ -3,8 +3,8 @@
  * 管理步驟、模態框顯示、表單驗證等
  */
 
-import type { ApplicantForm, Room, SelectedSlot, Step } from '@/types';
 import { API_ENDPOINTS } from '@/constants';
+import type { ApplicantForm, Room, SelectedSlot, Step } from '@/types';
 import { router } from '@inertiajs/vue3';
 import { reactive, ref } from 'vue';
 
@@ -27,7 +27,8 @@ export interface UseBookingFlowOptions {
 }
 
 export function useBookingFlow(options: UseBookingFlowOptions) {
-    const { getTargetRoom, getSelectedSlots, onReset, onSubmitSuccess } = options;
+    const { getTargetRoom, getSelectedSlots, onReset, onSubmitSuccess } =
+        options;
 
     // 當前步驟
     const currentStep = ref<Step>(1);
@@ -43,7 +44,7 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
     const openFeedbackModal = (
         title: string,
         message: string,
-        type: 'success' | 'error' | 'warning' = 'success'
+        type: 'success' | 'error' | 'warning' = 'success',
     ) => {
         feedbackTitle.value = title;
         feedbackMessage.value = message;
@@ -69,7 +70,10 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
         resetForm();
         onReset?.();
         // url
-        router.visit(API_ENDPOINTS.home(), { preserveState: true, preserveScroll: true });
+        router.visit(API_ENDPOINTS.home(), {
+            preserveState: true,
+            preserveScroll: true,
+        });
     };
 
     // 進入下一步
@@ -99,12 +103,20 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
         const slots = getSelectedSlots();
 
         if (!targetRoom) {
-            openFeedbackModal('資料不完整', '請先選擇教室後再送出。', 'warning');
+            openFeedbackModal(
+                '資料不完整',
+                '請先選擇教室後再送出。',
+                'warning',
+            );
             return;
         }
 
         if (slots.length === 0) {
-            openFeedbackModal('資料不完整', '請先選擇至少一個時段。', 'warning');
+            openFeedbackModal(
+                '資料不完整',
+                '請先選擇至少一個時段。',
+                'warning',
+            );
             return;
         }
 
@@ -116,7 +128,11 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
             !applicantForm.phone ||
             !applicantForm.reason
         ) {
-            openFeedbackModal('資料不完整', '請填寫完整資料（姓名、學號、Email、電話、事由為必填）。', 'warning');
+            openFeedbackModal(
+                '資料不完整',
+                '請填寫完整資料（姓名、學號、Email、電話、事由為必填）。',
+                'warning',
+            );
             return;
         }
 
@@ -143,7 +159,11 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
             .sort((a, b) => a.date.localeCompare(b.date));
 
         if (selections.length === 0) {
-            openFeedbackModal('資料不完整', '請先選擇有效的借用時段。', 'warning');
+            openFeedbackModal(
+                '資料不完整',
+                '請先選擇有效的借用時段。',
+                'warning',
+            );
             return;
         }
 
@@ -169,15 +189,15 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
             },
             onError: (errors) => {
                 const firstError =
-                    errors['applicant.identity_code']
-                    || errors['applicant.name']
-                    || errors['applicant.email']
-                    || errors['applicant.phone']
-                    || errors['applicant.reason']
-                    || errors['date']
-                    || errors['time_slot_ids']
-                    || errors['selections']
-                    || '送出失敗，請稍後再試';
+                    errors['applicant.identity_code'] ||
+                    errors['applicant.name'] ||
+                    errors['applicant.email'] ||
+                    errors['applicant.phone'] ||
+                    errors['applicant.reason'] ||
+                    errors['date'] ||
+                    errors['time_slot_ids'] ||
+                    errors['selections'] ||
+                    '送出失敗，請稍後再試';
                 openFeedbackModal('送出失敗', firstError, 'error');
             },
         });

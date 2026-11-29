@@ -4,7 +4,6 @@ namespace App\Services\Admin;
 
 use App\Models\Booking;
 use App\Models\CourseSchedule;
-use App\Models\Semester;
 
 class ManualLongTermConflictService
 {
@@ -13,7 +12,7 @@ class ManualLongTermConflictService
      * @param array<int,int> $periodToSlotId
      * @return array<string,mixed>
      */
-    public function analyzeConflicts(array $validated, Semester $semester, array $periodToSlotId): array
+    public function analyzeConflicts(array $validated, array $periodToSlotId): array
     {
         $dayOfWeeks = collect($validated['day_of_week'] ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
         $selectedByDay = $this->buildSelectedPeriodsByDay($validated, $dayOfWeeks);
@@ -49,33 +48,11 @@ class ManualLongTermConflictService
             $slotIdToPeriod[(int) $slotId] = (int) $period;
         }
 
-        $semesterStart = $semester->start_date?->format('Y-m-d');
-        $semesterEnd = $semester->end_date?->format('Y-m-d');
-        $semesterOverlapsRequest = $semesterStart
-            && $semesterEnd
-            && $semesterStart <= (string) ($validated['end_date'] ?? '')
-            && $semesterEnd >= (string) ($validated['start_date'] ?? '');
-
-        $rows = CourseSchedule::with(['semester', 'timeSlots'])
-            ->where('semester_id', (int) $semester->id)
+        // 課表與長期借用只看自身的生效期間（上課週），與學期無關
+        $rows = CourseSchedule::with('timeSlots')
             ->where('classroom_id', (int) ($validated['classroom_id'] ?? 0))
             ->whereIn('day_of_week', $dayOfWeeks)
-            ->where(function ($query) use ($validated, $semesterOverlapsRequest) {
-                $query
-                    ->where(function ($manual) use ($validated) {
-                        $manual
-                            ->whereNotNull('start_date')
-                            ->whereNotNull('end_date')
-                            ->whereDate('start_date', '<=', $validated['end_date'])
-                            ->whereDate('end_date', '>=', $validated['start_date']);
-                    });
-
-                if ($semesterOverlapsRequest) {
-                    $query->orWhere(function ($imported) {
-                        $imported->where('type', 'course');
-                    });
-                }
-            })
+            ->overlapping((string) $validated['start_date'], (string) $validated['end_date'])
             ->get();
 
         $conflicts = [];
@@ -125,8 +102,8 @@ class ManualLongTermConflictService
                 'day_of_week' => $weekday,
                 'start_slot' => (string) ($row->timeSlots->sortBy('start_time')->pluck('name')->first() ?? ''),
                 'end_slot' => (string) ($row->timeSlots->sortBy('start_time')->pluck('name')->last() ?? ''),
-                'start_date' => $row->start_date?->format('Y-m-d') ?? $semester->start_date?->format('Y-m-d'),
-                'end_date' => $row->end_date?->format('Y-m-d') ?? $semester->end_date?->format('Y-m-d'),
+                'start_date' => $row->start_date?->toDateString(),
+                'end_date' => $row->end_date?->toDateString(),
                 'type' => $type,
                 'source_label' => $this->manualConflictSourceLabel($type),
                 'course_name' => (string) ($row->course_name ?? ''),

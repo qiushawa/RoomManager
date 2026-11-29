@@ -6,6 +6,8 @@ use App\Models\Blacklist;
 use App\Models\Booking;
 use App\Models\Borrower;
 use App\Services\BookingSlotLockService;
+use App\Services\SystemSettings;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,6 +17,7 @@ class BookingCreationService
     public function __construct(
         private readonly BookingConflictService $bookingConflictService,
         private readonly BookingSlotLockService $bookingSlotLockService,
+        private readonly SystemSettings $systemSettings,
     ) {
     }
 
@@ -53,6 +56,8 @@ class BookingCreationService
                 'selections' => '請至少選擇一筆借用日期與時段。',
             ]);
         }
+
+        $this->assertWithinBookingRules($selectionRows);
 
         $selectionConflict = $this->bookingConflictService->findSelectionConflict(
             (int) $requestData['classroom_id'],
@@ -115,6 +120,40 @@ class BookingCreationService
      * @param array<string,mixed> $requestData
      * @return Collection<int,array{date:string,time_slot_ids:array<int,int>}>
      */
+    /**
+     * 後台「系統設定」的借用規則（0 表示不限制）。
+     *
+     * @param Collection<int, array{date:string,time_slot_ids:array<int,int>}> $selectionRows
+     */
+    private function assertWithinBookingRules(Collection $selectionRows): void
+    {
+        $rules = $this->systemSettings->bookingRules();
+
+        if ($rules['min_advance_days'] > 0) {
+            $earliestAllowed = now()->startOfDay()->addDays($rules['min_advance_days']);
+            $earliestSelected = $selectionRows->pluck('date')->sort()->first();
+            if ($earliestSelected && Carbon::parse($earliestSelected)->lt($earliestAllowed)) {
+                throw ValidationException::withMessages([
+                    'selections' => "需於使用日前 {$rules['min_advance_days']} 天提出申請，最早可申請 {$earliestAllowed->format('Y-m-d')}。",
+                ]);
+            }
+        }
+
+        $dayCount = $selectionRows->pluck('date')->unique()->count();
+        if ($rules['max_days'] > 0 && $dayCount > $rules['max_days']) {
+            throw ValidationException::withMessages([
+                'selections' => "單筆申請最多 {$rules['max_days']} 天，目前選了 {$dayCount} 天。",
+            ]);
+        }
+
+        $slotCount = $selectionRows->sum(fn (array $row) => count($row['time_slot_ids']));
+        if ($rules['max_slots'] > 0 && $slotCount > $rules['max_slots']) {
+            throw ValidationException::withMessages([
+                'selections' => "單筆申請最多 {$rules['max_slots']} 節，目前選了 {$slotCount} 節。",
+            ]);
+        }
+    }
+
     private function normalizeSelectionRows(array $requestData): Collection
     {
         return collect($requestData['selections'] ?? [

@@ -6,8 +6,12 @@ use App\Models\Blacklist;
 use App\Models\BlacklistReason;
 use App\Models\Borrower;
 use App\Models\Classroom;
+use App\Models\CourseSchedule;
 use App\Models\Manager;
 use App\Models\Semester;
+use App\Models\TimeSlot;
+use App\Services\RoomAvailabilityService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
@@ -35,6 +39,79 @@ class AdminManagementFlowTest extends TestCase
             'academic_year' => 115,
             'semester' => 1,
         ]);
+    }
+
+    public function test_course_import_uses_entered_dates_and_preserves_manual_bookings(): void
+    {
+        $this->actingAs($this->createAdmin(), 'admin');
+        $classroom = Classroom::factory()->create(['code' => 'BGC101']);
+        TimeSlot::factory()->create(['name' => '1']);
+        $payload = [
+            'classroom_ids' => [$classroom->id],
+            'start_date' => '2026-09-01',
+            'end_date' => '2026-09-30',
+        ];
+
+        config([
+            'services.nfu_schedule_import.command' => PHP_BINARY,
+            'services.nfu_schedule_import.script' => './tests/Fixtures/course-schedule-cli.php',
+        ]);
+
+        $this->postJson(route('admin.longTermBorrowing.preview'), array_replace($payload, ['end_date' => '2026-08-31']))
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('end_date');
+
+        $this->postJson(route('admin.longTermBorrowing.preview'), $payload)
+            ->assertOk()
+            ->assertJsonCount(1, 'schedules')
+            ->assertJsonPath('schedules.0.course_name', '匯入課程 - 教師')
+            ->assertJsonPath('schedules.0.start_date', $payload['start_date'])
+            ->assertJsonPath('schedules.0.end_date', $payload['end_date']);
+        $this->assertDatabaseCount('semesters', 0);
+
+        $this->post(route('admin.longTermBorrowing.import'), $payload)->assertSessionHasNoErrors();
+        // 匯入不建立、也不修改學期：課程的生效期間就是輸入的上課週起訖日
+        $this->assertDatabaseCount('semesters', 0);
+        $imported = CourseSchedule::query()->where('type', 'course')->sole();
+        $this->assertSame($payload['start_date'], $imported->start_date->toDateString());
+        $this->assertSame($payload['end_date'], $imported->end_date->toDateString());
+
+        $manual = CourseSchedule::factory()->create([
+            'classroom_id' => $classroom->id,
+            'type' => 'manual',
+            'day_of_week' => 1,
+            'start_date' => '2026-09-01',
+            'end_date' => '2026-12-31',
+        ]);
+
+        // 重新匯入：取代期間重疊的匯入課表，手動新增不受影響
+        $payload['start_date'] = '2026-08-31';
+        $payload['end_date'] = '2026-09-23';
+        $this->post(route('admin.longTermBorrowing.import'), $payload)->assertSessionHasNoErrors();
+        $this->assertModelExists($manual);
+        $this->assertModelMissing($imported);
+        $this->assertSame('2026-09-01', $manual->refresh()->start_date->toDateString());
+        $this->assertDatabaseCount('semesters', 0);
+        $course = CourseSchedule::query()->where('type', 'course')->sole();
+        $this->assertSame($payload['start_date'], $course->start_date->toDateString());
+        $this->assertSame($payload['end_date'], $course->end_date->toDateString());
+
+        $availability = app(RoomAvailabilityService::class);
+        $occupied = $availability->getOccupiedData(
+            $classroom->id,
+            Carbon::parse('2026-09-23 12:00'),
+            Carbon::parse('2026-09-30 12:00'),
+        );
+        $this->assertSame('course', $occupied['2026-09-23']['1']['status']);
+        $this->assertArrayNotHasKey('2026-09-30', $occupied);
+
+        $this->delete(route('admin.longTermBorrowing.revoke', [
+            'classroom' => $classroom,
+            'start_date' => $payload['start_date'],
+            'end_date' => $payload['end_date'],
+        ]))->assertSessionHasNoErrors();
+        $this->assertModelMissing($course);
+        $this->assertModelExists($manual);
     }
 
     public function test_admin_can_create_and_toggle_classroom(): void

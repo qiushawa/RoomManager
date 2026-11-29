@@ -1,5 +1,12 @@
+export { default as ConflictActionModal } from './ConflictActionModal.vue';
 export { default as ImportBuildingPanel } from './ImportBuildingPanel.vue';
 export { default as ImportPreviewTable } from './ImportPreviewTable.vue';
+export { default as LongTermFormFields } from './LongTermFormFields.vue';
 export { default as LongTermImportSection } from './LongTermImportSection.vue';
-export { default as ManualRecordList } from './ManualRecordList.vue';
-export { default as ConflictActionModal } from './ConflictActionModal.vue';
+export { default as LongTermRecordEditor } from './LongTermRecordEditor.vue';
+export { default as LongTermRecordModal } from './LongTermRecordModal.vue';
+export { default as LongTermRecordsSection } from './LongTermRecordsSection.vue';
+export { default as LongTermSlotPicker } from './LongTermSlotPicker.vue';
+export { default as RecordKindBadge } from './RecordKindBadge.vue';
+export { default as RecordRevokeAction } from './RecordRevokeAction.vue';
+export { default as RecordScheduleTable } from './RecordScheduleTable.vue';

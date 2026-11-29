@@ -1,16 +1,18 @@
 <template>
-    <div class="flex items-center gap-1 rounded-lg border border-a-border-2 bg-a-input p-1">
+    <div role="tablist" class="flex items-center gap-0.5">
         <button
             v-for="tab in tabs"
             :key="tab.value"
             type="button"
-            @click="selectTab(tab.value)"
+            role="tab"
+            :aria-selected="modelValue === tab.value"
             :class="[
-                'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+                'h-7 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors',
                 modelValue === tab.value
-                    ? 'bg-a-surface-active text-a-text shadow-sm'
-                    : 'text-a-text-muted hover:text-a-text-body',
+                    ? 'bg-a-surface-active text-a-text'
+                    : 'text-a-text-muted hover:bg-a-surface-hover hover:text-a-text-body',
             ]"
+            @click="selectTab(tab.value)"
         >
             {{ tab.label }}
         </button>

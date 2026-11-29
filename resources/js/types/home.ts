@@ -1,4 +1,4 @@
-import type { HighlightInfo, OccupiedData, Period, Building } from './index';
+import type { Building, HighlightInfo, OccupiedData, Period } from './index';
 
 export interface HomePageFilters {
     date: string;

@@ -13,7 +13,10 @@ export function useScheduleStatus(options: UseScheduleStatusOptions = {}) {
         return options.occupiedData?.()?.[dateStr]?.[code] ?? null;
     };
 
-    const getOccupiedStatus = (dateStr: string, code: string): OccupiedStatus | null => {
+    const getOccupiedStatus = (
+        dateStr: string,
+        code: string,
+    ): OccupiedStatus | null => {
         const item = getOccupiedItem(dateStr, code);
         if (!item) return null;
         if (typeof item === 'string') return item as OccupiedStatus;
@@ -22,7 +25,9 @@ export function useScheduleStatus(options: UseScheduleStatusOptions = {}) {
 
     const isSelected = (dateStr: string, periodCode: string): boolean => {
         const selected = options.selectedSlots?.() ?? [];
-        return selected.some((slot) => slot.date === dateStr && slot.period === periodCode);
+        return selected.some(
+            (slot) => slot.date === dateStr && slot.period === periodCode,
+        );
     };
 
     const getStatusClassByStatus = (status: OccupiedStatus | null): string => {
@@ -33,7 +38,10 @@ export function useScheduleStatus(options: UseScheduleStatusOptions = {}) {
 
     const getStatusClass = (dateStr: string, code: string): string => {
         if (isSelected(dateStr, code)) {
-            return options.selectedClass ?? 'bg-green-500 bg-opacity-80 shadow-inner';
+            return (
+                options.selectedClass ??
+                'bg-green-500 bg-opacity-80 shadow-inner'
+            );
         }
         return getStatusClassByStatus(getOccupiedStatus(dateStr, code));
     };
