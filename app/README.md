@@ -1,472 +1,274 @@
 # 後端專案架構說明
 
-> 教室借用系統後端專案文件  
-> 最後更新：2026-03-26
+> 教室借用系統後端專案文件
+> 最後更新：2026-11-29
 
 ## 目錄結構總覽
 
 ```
 app/
+├── Events/
+│   ├── BookingCreatedEvent.php            # 申請建立（交易提交後觸發）
+│   └── BookingStatusUpdatedEvent.php      # 審核狀態變更
+├── Listeners/
+│   ├── SendBookingCreatedEmailListener.php        # 寄「申請已送出」與「新申請通知（管理員）」
+│   └── SendBookingStatusUpdatedEmailListener.php  # 寄「審核結果」
 ├── Http/
 │   ├── Controllers/
-│   │   ├── Controller.php            # 基礎控制器
-│   │   ├── HomeController.php        # 前台：首頁與借用申請
+│   │   ├── HomeController.php                    # 前台：首頁、借用申請、取消申請
 │   │   ├── AdminAuthController.php               # 後台：登入/登出
-│   │   ├── AdminDashboardController.php          # 後台：儀表板統計
-│   │   ├── AdminBookingController.php            # 後台：預約/審核/通知
-│   │   ├── AdminSettingsController.php           # 後台：學期與系統設定
+│   │   ├── AdminDashboardController.php          # 後台：審核工作區（待辦摘要）
+│   │   ├── AdminBookingController.php            # 後台：審核列表、核准/駁回/批次、申請週佔用、通知
+│   │   ├── AdminStatisticsController.php         # 後台：數據統計
+│   │   ├── AdminLongTermBorrowingController.php  # 後台：長期借用（手動新增、課表匯入、借用紀錄）
 │   │   ├── AdminClassroomController.php          # 後台：教室管理
 │   │   ├── AdminBlacklistController.php          # 後台：黑名單管理
-│   │   └── AdminLongTermBorrowingController.php  # 後台：長期借用子域
+│   │   └── AdminSettingsController.php           # 後台：系統設定、郵件預覽、學期資料
 │   ├── Requests/
-│   │   ├── Admin/
-│   │   │   ├── PreviewManualLongTermBorrowingConflictsRequest.php
-│   │   │   └── StoreManualLongTermBorrowingRequest.php
-│   │   └── Booking/
-│   │       ├── StoreBookingRequest.php   # 借用申請驗證
-│   │       └── CancelBookingRequest.php  # 取消借用請求驗證（簽章路由）
-│   └── Middleware/
-│       └── HandleInertiaRequests.php  # Inertia.js 中介層
+│   │   ├── Admin/ (PreviewManualLongTermBorrowingConflictsRequest, StoreManualLongTermBorrowingRequest)
+│   │   └── Booking/ (StoreBookingRequest, CancelBookingRequest)
+│   └── Middleware/HandleInertiaRequests.php
 ├── Mail/
-│   └── BookingSubmitted.php          # 借用申請通知信
-├── Models/                           # Eloquent 模型
-│   ├── Manager.php                   # 系統管理員
-│   ├── Borrower.php                  # 借用人
-│   ├── Classroom.php                 # 教室
-│   ├── Booking.php                   # 借用紀錄
-│   ├── BookingDate.php               # 借用日期（多日借用）
-│   ├── TimeSlot.php                  # 時段
-│   ├── CourseSchedule.php            # 課程排程
-│   ├── Semester.php                  # 學期
-│   ├── Holiday.php                   # 假日
-│   ├── Blacklist.php                 # 黑名單
-│   ├── BlacklistDetail.php           # 黑名單明細
-│   ├── BlacklistReason.php           # 黑名單原因
-│   └── Setting.php                   # 系統設定
-├── Providers/
-│   └── AppServiceProvider.php        # 應用程式服務提供者
+│   ├── BookingSubmitted.php               # 申請已送出（申請人）
+│   ├── BookingStatusUpdated.php           # 審核結果（申請人）
+│   ├── AdminBookingSubmitted.php          # 新申請通知（管理員）
+│   └── Concerns/UsesMailTemplate.php      # 套用「系統設定 → 系統郵件」的內容與格式
+├── Models/                                # Eloquent 模型（見下方）
 └── Services/
-  ├── Admin/
-  │   ├── LongTermCourseScheduleService.php   # 長借課表匯入/正規化/覆寫
-  │   ├── ManualLongTermConflictService.php   # 長借衝突分析
-  │   └── ManualLongTermBorrowingService.php  # 手動長借建立流程
-    ├── RoomAvailabilityService.php   # 教室可用性服務
-    ├── BookingSlotLockService.php    # 時段鎖同步服務
-    └── Booking/
-        ├── BookingCreationService.php     # 借用建立流程協調
-        ├── BookingConflictService.php     # 借用衝突檢查
-        └── BookingCancellationService.php # 借用取消流程
+    ├── SystemSettings.php                 # 系統設定讀寫（settings 資料表）
+    ├── RoomAvailabilityService.php        # 教室佔用計算（首頁節次表、審核節次表）
+    ├── BookingSlotLockService.php         # 短期借用時段鎖同步（booking_slot_locks）
+    ├── Mail/
+    │   ├── MailTemplates.php              # 郵件預設內容、代碼、日期格式
+    │   └── MailPreview.php                # 以範例申請預覽郵件（不寫入資料庫）
+    ├── Booking/
+    │   ├── BookingCreationService.php     # 建立申請：黑名單、借用規則、衝突、交易寫入、鎖同步
+    │   ├── BookingConflictService.php     # 送出時的時段衝突
+    │   └── BookingCancellationService.php # 申請人取消申請
+    └── Admin/
+        ├── AdminBookingQueryService.php   # 審核列表：篩選、搜尋、分頁、待辦摘要、館別選項
+        ├── BookingConflictService.php     # 審核列表的衝突標示（其他申請、課表、假日）
+        ├── BookingRejectionService.php    # 長期借用覆蓋時批次駁回衝突的短期申請
+        ├── AdminStatisticsService.php     # 數據統計（依學期期間）
+        ├── LongTermCourseScheduleService.php  # 課表匯入（呼叫 scheduleCLI.py）、正規化、取代
+        ├── LongTermRecordService.php      # 長期借用紀錄：分組、篩選、修改、刪除
+        ├── ManualLongTermConflictService.php  # 長期借用衝突分析
+        └── ManualLongTermBorrowingService.php # 手動新增長期借用
 ```
 
 ---
 
-## 控制器重構原則（目前已套用於 HomeController）
+## 設計原則
 
-- 控制器保留：路由輸入輸出、Inertia props、Redirect/Flash 與 Mail dispatch。
-- 請求驗證下放：`StoreBookingRequest`、`CancelBookingRequest`。
-- 業務流程下放到 `App\Services\Booking\*`：
-  - 建立申請：黑名單檢查、借用人建立/重用、日期時段正規化、衝突檢查、交易寫入、鎖表同步。
-  - 取消申請：可取消目標查詢、摘要組裝、狀態轉換與鎖同步。
+- 控制器只處理輸入驗證、輸出（Inertia props / JSON）、Redirect 與 Flash。
+- 業務流程放在 `Services/`；查詢與格式化集中在對應的 Service，控制器不直接組裝複雜資料。
+- 寄信透過 Event → Listener，並以 `DB::afterCommit` 確保交易成功才寄出。
+- 可由管理員調整的值一律透過 `SystemSettings` 讀取；未設定時沿用原本來源，部署後行為不變。
 
-## 前台借用主流程（最新）
+---
 
-1. `HomeController::store` 透過 `StoreBookingRequest` 先完成欄位驗證。
-2. `BookingCreationService::create` 執行黑名單檢查與衝突檢查。
-3. 寫入 `bookings` / `booking_dates` / `booking_date_time_slot` 後同步 `booking_slot_locks`。
-4. 控制器發送 `BookingSubmitted` 信件，並回傳原本的 redirect 與 flash 訊息（相容既有前端行為）。
+## 核心概念
 
-## 取消借用流程（最新）
+### 長期借用與學期脫鉤（2026-11-29）
 
-1. 使用 signed route 進入 `showCancelConfirmation` 與 `destroy`。
-2. `BookingCancellationService::findBookingForCancellation` 查詢申請與關聯。
-3. 若狀態為 `pending`，`cancelPendingBooking` 將狀態改為 `cancelled` 並同步 slot lock。
-4. 回傳 `BookingCancellation` 頁面，依狀態呈現 `confirm/cancelled/locked/missing`。
+- 課表匯入（`type=course`）與手動新增（`type=manual/borrowed`）都存在 `course_schedules`。
+- **生效期間只看每筆的 `start_date` / `end_date`（上課週）**，不再關聯學期；`course_schedules.semester_id` 已移除。
+- 學期（`semesters`）只用於：黑名單「停權到學期結束」的預設值、數據統計的期間。
+- 匯入時的校方「學年／學期代碼」由課表開始日推算（`LongTermCourseScheduleService::schoolTermForDate`），只用於查詢校方系統，不建立學期資料。
+- 重新匯入會取代「同教室、期間重疊」的匯入課表，手動新增不受影響。
+
+### 長期借用紀錄的分組
+
+資料表中一門課會依星期（與同日不連續節次）拆成多列。`LongTermRecordService` 以
+「類型＋教室＋課程名稱＋開課班級＋老師＋起訖日」合併為一筆紀錄，跨日課程仍是同一筆；
+修改與刪除都以整筆為單位。開課班級（`class_name`）來自 `scheduleCLI.py` 回傳的 `c`。
+
+### 系統設定（`SystemSettings`）
+
+存於 `settings` 資料表（`group=system`），未設定時使用括號內的預設：
+
+| 設定 | 鍵 | 預設 |
+|------|----|------|
+| 管理員通知信箱 | `admin_notification_emails` | `.env` 的 `MAIL_TO`（逗號分隔） |
+| 最晚需提前幾天申請 | `booking_min_advance_days` | 0（不限制） |
+| 單筆最多天數／節數 | `booking_max_days` / `booking_max_slots` | 0（不限制） |
+| 黑名單預設停權 | `blacklist_default_mode` / `blacklist_default_days` | 到目前學期結束 |
+| 館別清單（代號、名稱） | `buildings` | `config/school.php` |
+| 系統郵件內容／格式 | `mail_templates` / `mail_format` | 原本郵件的文字、`Y年m月d日` |
+
+館別只儲存代號與名稱，其餘由代號推導（`SystemSettings::expandBuilding`）：
+第 1 碼為校區、其後為館別代碼，例如 `BGC` → 校區 `B`、館別 `GC`、教室前綴 `BGC`/`GC`、首頁名稱「名稱 代號」。
 
 ---
 
 ## 資料模型與關聯
 
-### 關聯總覽
-
 ```
-Manager（管理員，獨立認證系統）
+Manager（管理員，獨立認證）
 
-Semester ──1:N──→ CourseSchedule
 Classroom ──1:N──→ Booking
 Classroom ──1:N──→ CourseSchedule
-Borrower ──1:N──→ Booking
-Borrower ──1:N──→ Blacklist ──1:N──→ BlacklistDetail ──N:1──→ BlacklistReason
-Booking ──1:N──→ BookingDate ──N:M──→ TimeSlot
-CourseSchedule ──N:M──→ TimeSlot（透過 course_schedule_time_slots）
+Borrower  ──1:N──→ Booking
+Borrower  ──1:N──→ Blacklist ──1:N──→ BlacklistDetail ──N:1──→ BlacklistReason
+Blacklist ──N:1──→ Classroom（選填：問題發生的教室）
+Booking   ──1:N──→ BookingDate ──N:M──→ TimeSlot
+CourseSchedule ──N:M──→ TimeSlot（course_schedule_time_slots）
+Semester（獨立，只用於黑名單預設與統計）
 ```
 
-### 模型欄位與說明
-
-#### Manager（系統管理員）
-
-| 欄位 | 說明 |
-|------|------|
-| `username` | 帳號 |
-| `name` | 姓名 |
-| `email` | 電子信箱 |
-| `password` | 密碼（hidden） |
-
-- 繼承 `Authenticatable`，用於後台登入認證
-- 無對外關聯
-
----
-
-#### Borrower（借用人）
-
-| 欄位 | 說明 |
-|------|------|
-| `identity_code` | 識別碼（學號／教職員編號） |
-| `name` | 姓名 |
-| `email` | 電子信箱 |
-| `phone` | 聯絡電話 |
-| `department` | 系所 |
-| `is_active` | 啟用狀態 |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `blacklist` | `hasOne` | `Blacklist` |
-| `bookings` | `hasMany` | `Booking` |
-
----
-
-#### Classroom（教室）
-
-| 欄位 | 說明 |
-|------|------|
-| `code` | 教室代碼（如 `BGC-101`） |
-| `name` | 教室名稱 |
-| `is_active` | 是否啟用 |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `bookings` | `hasMany` | `Booking` |
-| `courseSchedules` | `hasMany` | `CourseSchedule` |
-
-| 方法 | 說明 |
-|------|------|
-| `activeClassrooms()` | 靜態方法，回傳啟用中的教室 |
-
----
+### 主要欄位
 
 #### Booking（借用紀錄）
 
 | 欄位 | 說明 |
 |------|------|
-| `borrower_id` | 借用人 FK |
+| `borrower_id` / `classroom_id` | 借用人、教室 FK |
+| `reason` / `teacher` | 申請事由、指導老師 |
+| `status_enum` | `pending` / `approved` / `rejected` / `cancelled` |
+| `rejection_reason` | 駁回原因（核准時清空） |
+| `approved_by` / `rejected_by` / `approved_at` / `rejected_at` | 審核紀錄 |
+
+#### CourseSchedule（課表與長期借用）
+
+| 欄位 | 說明 |
+|------|------|
 | `classroom_id` | 教室 FK |
-| `reason` | 借用原因 |
-| `teacher` | 指導老師 |
-| `status_enum` | 狀態（`pending/approved/rejected/cancelled`） |
-| `approved_by` | 核准管理員 FK |
-| `rejected_by` | 駁回管理員 FK |
-| `approved_at` | 核准時間 |
-| `rejected_at` | 駁回時間 |
-| `deleted_at` | 軟刪除時間 |
-
-**狀態定義（`status_enum`）：**
-
-| 值 | 意義 |
-|----|------|
-| `pending` | 待審核 |
-| `approved` | 已核准 |
-| `rejected` | 已駁回 |
-| `cancelled` | 已取消 |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `classroom` | `belongsTo` | `Classroom` |
-| `borrower` | `belongsTo` | `Borrower` |
-| `bookingDates` | `hasMany` | `BookingDate` |
+| `type` | `course`（課表匯入）/ `manual` / `borrowed`（手動新增） |
+| `course_name` / `teacher_name` | 課程名稱、老師 |
+| `class_name` | 開課班級（課表匯入才有） |
+| `day_of_week` | 星期（1=週一） |
+| `start_date` / `end_date` | **生效期間**（上課週） |
 
 | 方法 | 說明 |
 |------|------|
-| `pending()` | 靜態查詢 Scope，篩選 `status_enum='pending'` |
+| `scopeOverlapping($start, $end)` | 期間與指定區間重疊 |
+| `isActiveOn($date)` | 指定日期是否在生效期間內 |
 
----
-
-#### BookingDate（借用日期）
-
-| 欄位 | 說明 |
-|------|------|
-| `booking_id` | 借用紀錄 FK |
-| `date` | 借用日期 |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `booking` | `belongsTo` | `Booking` |
-| `timeSlots` | `belongsToMany` | `TimeSlot`（樞紐表 `booking_date_time_slot`） |
-
----
-
-#### TimeSlot（時段）
-
-| 欄位 | 說明 |
-|------|------|
-| `name` | 時段名稱（如 `一`、`二`） |
-| `start_time` | 開始時間 |
-| `end_time` | 結束時間 |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `courseSchedules` | `belongsToMany` | `CourseSchedule` |
-
----
-
-#### CourseSchedule（課程排程）
-
-| 欄位 | 說明 |
-|------|------|
-| `semester_id` | 學期 FK |
-| `classroom_id` | 教室 FK |
-| `course_name` | 課程名稱 |
-| `teacher_name` | 授課教師 |
-| `day_of_week` | 星期幾（1=週一） |
-| `type` | 類型（`course/manual/borrowed`） |
-| `start_date` | 生效開始日（可空） |
-| `end_date` | 生效結束日（可空） |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `semester` | `belongsTo` | `Semester` |
-| `classroom` | `belongsTo` | `Classroom` |
-| `timeSlots` | `belongsToMany` | `TimeSlot`（樞紐表 `course_schedule_time_slots`） |
-
----
-
-#### Semester（學期）
-
-| 欄位 | 說明 |
-|------|------|
-| `academic_year` | 學年度（如 `114`） |
-| `semester` | 學期（1=上學期、2=下學期） |
-| `start_date` | 開始日期（cast `date`） |
-| `end_date` | 結束日期（cast `date`） |
-
-| 關聯 | 類型 | 目標 |
-|------|------|------|
-| `courseSchedules` | `hasMany` | `CourseSchedule` |
-
-| 方法 | 說明 |
-|------|------|
-| `findByDate($date)` | 根據日期取得所屬學期 |
-| `overlapping($start, $end)` | 取得與日期範圍重疊的學期 |
-| `displayName` | Accessor，回傳 `"114學年 上學期"` 格式 |
-
----
-
-#### Holiday（假日）
-
-| 欄位 | 說明 |
-|------|------|
-| `date` | 日期 |
-| `name` | 假日名稱 |
-| `is_release_slot` | 是否開放借用 |
-
-- `is_release_slot=false`：該日所有時段標記為假日，不可借用
-- `is_release_slot=true`：視為一般日，忽略課程排程，可自由借用
-
----
-
-#### Blacklist / BlacklistDetail / BlacklistReason（黑名單體系）
-
-**Blacklist**
+#### Blacklist
 
 | 欄位 | 說明 |
 |------|------|
 | `borrower_id` | 借用人 FK |
+| `classroom_id` | 問題發生的教室（選填，供統計） |
 | `banned_until` | 停權到期日 |
 
-**BlacklistDetail**（無時間戳）
+#### Semester
 
-| 欄位 | 說明 |
+| 欄位 / 方法 | 說明 |
 |------|------|
-| `blacklist_id` | 黑名單 FK |
-| `reason_id` | 違規原因 FK |
+| `academic_year` / `semester` / `start_date` / `end_date` | 學年、學期、起訖日 |
+| `findByDate($date)` / `overlapping($start, $end)` | 依日期查詢學期 |
+| `display_name` | 「114學年 上學期」 |
 
-**BlacklistReason**
-
-| 欄位 | 說明 |
-|------|------|
-| `reason` | 原因說明 |
+其他：`Borrower`、`Classroom`、`BookingDate`、`TimeSlot`、`Holiday`（`is_release_slot=false` 的日期整天不可借）、`BlacklistDetail`、`BlacklistReason`、`Setting`（`get` / `set`）。
 
 ---
 
-#### Setting（系統設定）
+## 主要流程
 
-| 欄位 | 說明 |
-|------|------|
-| `key` | 設定鍵名 |
-| `group` | 設定分組（預設 `system`） |
-| `value` | 設定值 |
-| `description` | 說明 |
+### 1. 前台借用申請
 
-| 方法 | 說明 |
-|------|------|
-| `get($key, $default, $group='system')` | 靜態讀取設定值 |
-| `set($key, $value, $desc, $group='system')` | 靜態寫入設定值（updateOrCreate） |
-
----
-
-## 控制器
-
-### HomeController（前台）
-
-注入 `RoomAvailabilityService` 與 `BookingSlotLockService`。
-
-| 方法 | 路由 | 說明 |
-|------|------|------|
-| `index` | `GET /Home` | 主頁面：載入教室列表、時段、週課表可用性資料，回傳 Inertia `Home` 頁面 |
-| `store` | `POST /bookings` | 借用申請：驗證表單（支援多日期 `selections`）→ 建立或取得 Borrower → 建立 Booking（`status_enum=pending`）→ 建立 `booking_dates` + 時段關聯 → 同步 `booking_slot_locks` → 寄送通知信 → 重導回首頁 |
-
-**`index` 查詢參數：**
-
-| 參數 | 預設值 | 說明 |
-|------|--------|------|
-| `date` | 今天 | 顯示日期 |
-| `room_code` | — | 教室代碼篩選 |
-
-**`store` 驗證欄位：**
-`classroom_id`、`classroom_code`、`selections[].date`、`selections[].time_slot_ids[]`、`applicant.name`、`applicant.identity_code`、`applicant.email`、`applicant.phone`、`applicant.department`、`applicant.teacher`、`applicant.reason`
-
----
-
-### AdminController（後台）
-
-除 `login` / `authenticate` 外，皆受 `auth:admin` 中介層保護。
-
-| 方法 | 路由 | 說明 |
-|------|------|------|
-| `login` | `GET /admin/login` | 登入頁面 |
-| `authenticate` | `POST /admin/login` | 處理登入 |
-| `logout` | `POST /admin/logout` | 登出 |
-| `dashboard` | `GET /admin/dashboard` | 儀表板：各教室借用統計、違規原因分布、時段熱門度等圖表資料 |
-| `bookings` | `GET /admin/bookings` | 借用管理：支援狀態篩選與關鍵字搜尋，分頁 15 筆 |
-| `updateBookingStatus` | `PATCH /admin/bookings/{booking}/status` | 更新借用狀態（核准/駁回/取消） |
-| `notifications` | `GET /admin/notifications` | JSON 端點：取得待審核借用通知（前 10 筆 + 總數） |
-| `rooms` | `GET /admin/rooms` | 教室管理（待實作） |
-| `users` | `GET /admin/users` | 使用者管理（待實作） |
-| `settings` | `GET /admin/settings` | 系統設定（待實作） |
-
----
-
-## 服務層
-
-### RoomAvailabilityService（教室可用性服務）
-
-核心服務，負責計算教室在指定日期範圍的佔用狀態。
-
-#### 公開方法
-
-| 方法 | 說明 |
-|------|------|
-| `getOccupiedData($classroomId, $start, $end)` | 查詢單一教室的佔用資料 |
-| `getBatchOccupiedData($rooms, $start, $end)` | 批次查詢多間教室的佔用資料（效能最佳化） |
-
-#### 可用性計算邏輯（`calculateOccupancy`）
-
-逐日迭代日期範圍，依序判斷各時段狀態：
-
-1. **假日判斷**：若 `is_release_slot=false` → 全部時段標記 `holiday`
-2. **課程排程**：比對星期與學期，標記對應時段為 `course`
-3. **借用紀錄**：以 `status_enum in (pending, approved)` 作為佔用來源
-
-#### 回傳資料結構
-
-```php
-[
-    'YYYY-MM-DD' => [
-        '時段名稱' => [
-            'status'     => 'course' | 'pending' | 'approved' | 'holiday',
-            'title'      => '課程名稱或借用原因',
-            'applicant'  => '借用人姓名',
-            'instructor' => '教師姓名',
-        ],
-    ],
-]
+```
+POST /bookings → StoreBookingRequest 驗證 →
+BookingCreationService::create
+  ├─ 黑名單檢查（停權中則拒絕）
+  ├─ 借用規則（最晚提前天數、單筆天數／節數上限）
+  ├─ 時段衝突檢查（交易內再檢查一次）
+  └─ 寫入 bookings / booking_dates / booking_date_time_slot → 同步 booking_slot_locks
+→ afterCommit 觸發 BookingCreatedEvent → 寄「申請已送出」與「新申請通知」
 ```
 
-#### 效能設計
+### 2. 後台審核
 
-- 批次方法共用一次假日查詢
-- 需預載入 `bookings.bookingDates.timeSlots` 與 `courseSchedules.semester/timeSlots` 關聯以避免 N+1
+```
+GET /admin/dashboard（或 reviews / bookings / borrowing-records）
+  → AdminBookingQueryService：篩選、搜尋、分頁、衝突標示、待辦摘要
+PATCH /admin/bookings/{booking}/status       單筆核准／駁回／取消（駁回可附原因）
+PATCH /admin/bookings/batch-status           批次核准（只處理待審核，逐筆獨立交易）
+GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔用（詳情節次表）
+→ 狀態變更後同步 slot locks，觸發 BookingStatusUpdatedEvent 寄「審核結果」
+```
 
----
+重新核准已駁回／取消的申請時，若時段已被佔用（唯一鍵衝突）會回傳錯誤訊息而非例外。
 
-## 郵件
+### 3. 教室佔用計算（`RoomAvailabilityService`）
 
-## 近期變更
+逐日計算：假日 → 課表與長期借用（依星期與自身起訖日）→ 短期申請（pending / approved），
+同一節以優先度較高者顯示。`getOccupiedData` 可排除指定申請（審核詳情不把自己算成佔用）。
 
-- 2026-08-26: 前端新增「取消核准」操作（由 Admin 預覽彈窗觸發），並使用現有的後端 `PATCH /admin/bookings/{booking}/status`（status=3）完成狀態變更與鎖同步。
-  - 前端修改：`resources/js/components/admin/preview/RequestPreviewModal.vue`, `resources/js/Pages/Admin/BorrowingRecords.vue`, `resources/js/components/admin/table/BookingTableRow.vue`
-  - 後端說明：`App\Http\Controllers\AdminBookingController::updateBookingStatus` 已接受 `status=3`（對應 `cancelled`），並在更新後同步 slot locks 並發送通知。
+### 4. 長期借用
 
+- 手動新增：`POST /admin/long-term-borrowing/manual`，先以 `.../manual/conflicts` 分析與課表、短期申請的衝突。
+- 課表匯入：`POST .../preview` 預覽 → `POST .../import` 匯入（以 `scheduleCLI.py` 查詢校方課表）。
+- 撤回匯入：`DELETE .../import/{classroom}?start_date=&end_date=`（撤回期間重疊的匯入課表）。
+- 借用紀錄：`GET|PATCH|DELETE .../records`（篩選 `status=active|upcoming|ended`、`kind`、`building`、`search`）。
+  - 修改：期間尚未結束才可修改，衝突只檢查今天以後。
+  - 刪除：匯入課程一律可刪；手動新增限期間尚未結束。
 
-### BookingSubmitted
+### 5. 系統設定與郵件
 
-| 項目 | 說明 |
-|------|------|
-| 觸發時機 | 借用申請送出後 |
-| 佇列 | 實作 `ShouldQueue`（非同步寄送） |
-| 主旨 | 「【教室借用系統】您的借用申請已送出」 |
-| 模板 | `emails.booking.submitted`（Markdown） |
-| 資料 | `$booking`、`$timeSlots`（時段名稱陣列） |
+- `PUT /admin/settings`：一次驗證並儲存所有設定（交易內寫入，全有或全無）。
+- `POST /admin/settings/mail-preview`：以範例申請套用未儲存的內容，回傳主旨與 HTML。
+- `POST /admin/settings/semesters`：新增學期（立即生效）。
+- 郵件文字可使用代碼 `{申請人}`、`{教室}`、`{借用日期}`、`{節數}`、`{審核結果}`；
+  寄送時跳脫 HTML，但保留 Markdown 的條列、粗體與小標。
 
 ---
 
 ## 路由
 
-### 前台路由
+### 前台
 
 | 方法 | 路徑 | 名稱 | 說明 |
 |------|------|------|------|
 | `GET` | `/` | — | 重導至 `/Home` |
 | `GET` | `/Home` | `home.index` | 首頁 |
 | `POST` | `/bookings` | `home.store` | 送出借用申請 |
+| `GET` / `POST` | `/bookings/{booking}/cancel`（簽章連結） | `bookings.cancel.confirm` / `.destroy` | 申請人取消申請 |
 
-### 後台路由（前綴 `/admin`）
+### 後台（前綴 `/admin`，除登入外需 `auth:admin`）
 
-| 方法 | 路徑 | 認證 | 說明 |
-|------|------|------|------|
-| `GET` | `/admin/login` | 無 | 登入頁 |
-| `POST` | `/admin/login` | 無 | 處理登入 |
-| `POST` | `/admin/logout` | 需要 | 登出 |
-| `GET` | `/admin/dashboard` | 需要 | 儀表板 |
-| `GET` | `/admin/bookings` | 需要 | 借用管理 |
-| `PATCH` | `/admin/bookings/{booking}/status` | 需要 | 更新借用狀態 |
-| `GET` | `/admin/notifications` | 需要 | 通知（JSON） |
-| `GET` | `/admin/rooms` | 需要 | 教室管理 |
-| `GET` | `/admin/users` | 需要 | 使用者管理 |
-| `GET` | `/admin/settings` | 需要 | 系統設定 |
+| 方法 | 路徑 | 說明 |
+|------|------|------|
+| `GET` / `POST` | `/login`、`POST /logout` | 登入／登出 |
+| `GET` | `/dashboard`、`/reviews`、`/bookings`、`/borrowing-records` | 審核工作區與紀錄 |
+| `PATCH` | `/bookings/{booking}/status`、`/bookings/batch-status` | 審核、批次核准 |
+| `GET` | `/bookings/{booking}/occupancy` | 申請週的教室佔用（JSON） |
+| `GET` | `/notifications` | 待審核通知（JSON） |
+| `GET` | `/statistics` | 數據統計 |
+| `GET` | `/long-term-borrowing` | 長期借用頁 |
+| `POST` | `/long-term-borrowing/manual`、`/manual/conflicts`、`/manual/resolve-conflict` | 手動新增與衝突 |
+| `DELETE` | `/long-term-borrowing/manual/{schedule}` | 撤回手動新增 |
+| `POST` | `/long-term-borrowing/preview`、`/import` | 課表預覽與匯入 |
+| `DELETE` | `/long-term-borrowing/import/{classroom}` | 撤回匯入 |
+| `GET` / `PATCH` / `DELETE` | `/long-term-borrowing/records` | 長期借用紀錄 |
+| `GET` / `POST` / `PATCH` / `DELETE` | `/rooms…` | 教室管理 |
+| `GET` / `POST` | `/users`、`/users/blacklist` | 黑名單 |
+| `GET` / `PUT` | `/settings` | 系統設定 |
+| `POST` | `/settings/mail-preview`、`/settings/semesters` | 郵件預覽、新增學期 |
 
 ---
 
-## 設定檔
+## 設定檔與環境變數
 
-### config/school.php
-
-```php
-'semester' => [
-    'start_date' => env('SEMESTER_START_DATE', '03-01'),
-    'end_date'   => env('SEMESTER_END_DATE', '06-30'),
-]
-```
-
-定義學期預設日期區間，可透過 `.env` 覆寫。
+| 項目 | 位置 |
+|------|------|
+| 館別預設清單 | `config/school.php`（後台儲存後以系統設定為準） |
+| 管理員通知信箱預設 | `.env` 的 `MAIL_TO` → `config('mail.admin_to')` |
+| 課表匯入指令 | `.env` 的 `NFU_SCHEDULE_IMPORT_COMMAND`、`NFU_SCHEDULE_IMPORT_SCRIPT` → `config('services.nfu_schedule_import')` |
+| 管理員認證 | `config/auth.php`（admin guard） |
 
 ---
 
 ## 資料庫
 
-### 遷移策略
-
-* 目前採 migration-first：以 `database/migrations` 為唯一結構來源。
-* 不依賴 `database/schema/mysql-schema.sql`。
-* 重建資料庫時請使用 `php artisan migrate:fresh --seed`。
+- 採 migration-first：以 `database/migrations` 為唯一結構來源。
+- 重建資料庫：`php artisan migrate:fresh --seed`。
+- 2026-11 新增的 migration：
+  - `2026_11_27_000001`：`bookings.rejection_reason`
+  - `2026_11_27_000002`：`blacklists.classroom_id`
+  - `2026_11_27_000003`：`course_schedules.class_name`
+  - `2026_11_29_000001`：長期借用與學期脫鉤（以學期起訖補齊課程日期後移除 `semester_id`；可回滾）
 
 ### Seeder 執行順序
 
@@ -476,37 +278,17 @@ ClassroomSeeder → BorrowerSeeder → BlacklistReasonSeeder →
 BlacklistSeeder → CourseScheduleSeeder → BookingSeeder
 ```
 
-初始化指令：`php artisan migrate:fresh --seed`
-
 ---
 
-## 核心業務流程
+## 測試
 
-### 1. 借用申請流程
-
-```
-使用者填寫表單 → POST /bookings → 驗證資料 →
-  firstOrCreate Borrower → 建立 Booking (status_enum=pending) →
-  建立 booking_dates 與 booking_date_time_slot →
-  同步 booking_slot_locks → 寄送確認信 → 重導首頁（含高亮資訊）
+```bash
+php artisan test
 ```
 
-### 2. 可用性計算流程
-
-```
-載入學期資料 → 迭代日期範圍 →
-  檢查假日 → 比對課程排程（按星期/學期） →
-  篩選借用紀錄（排除駁回/取消） → 合併佔用資料 →
-  回傳佔用狀態 Map
-```
-
-### 3. 管理員審核流程
-
-```
-管理員檢視待審借用 → 選擇操作 →
-  PATCH /admin/bookings/{id}/status → 更新狀態 →
-  重導回借用管理頁
-```
+- `.env` 的 `APP_URL` 若含子路徑（例如 `/RoomManager/public/`），測試請求會 404，請以 `APP_URL=http://localhost php artisan test` 執行，或使用 `.env.testing`。
+- 主要測試：`tests/Feature/Admin/`（審核工作區、舊版功能、長期借用紀錄、系統設定與郵件）、`tests/Unit/Admin/`。
+- 課表匯入以 `tests/Fixtures/*.php` 模擬 `scheduleCLI.py` 的輸出。
 
 ---
 
@@ -514,10 +296,17 @@ BlacklistSeeder → CourseScheduleSeeder → BookingSeeder
 
 | 項目 | 維護位置 |
 |------|----------|
-| 管理員認證 | `config/auth.php`（guards / providers）|
-| 學期日期設定 | `config/school.php` 或 `.env` |
-| 借用狀態定義（status_enum） | `Booking` 模型 / `AdminController` |
-| 可用性計算邏輯 | `RoomAvailabilityService` |
-| 通知信模板 | `resources/views/emails/booking/submitted.blade.php` |
-| HTTPS 強制 | `AppServiceProvider@boot` |
-| 資料庫初始化 | `DatabaseSeeder`（注意 Seeder 順序） |
+| 可調整的系統值 | `Services/SystemSettings.php`（新增設定時一併更新設定頁與測試） |
+| 郵件預設文字與代碼 | `Services/Mail/MailTemplates.php`、`resources/views/emails/**` |
+| 佔用計算 | `Services/RoomAvailabilityService.php` |
+| 審核列表與衝突 | `Services/Admin/AdminBookingQueryService.php`、`Services/Admin/BookingConflictService.php` |
+| 長期借用分組與規則 | `Services/Admin/LongTermRecordService.php` |
+| 課表匯入 | `Services/Admin/LongTermCourseScheduleService.php`、根目錄 `scheduleCLI.py` |
+
+## 變更紀錄
+
+- 2026-11-29：後台重構（`refactor/admin-dashboard`）
+  - 新增審核查詢／衝突、數據統計、長期借用紀錄、系統設定、郵件範本服務
+  - 長期借用與學期脫鉤；移除「沒有學期即鎖住後台」的中介層
+  - 新增借用規則、館別與郵件內容設定；修正管理員通知信的申請事由
+- 2026-08-26：「取消核准」使用既有的 `PATCH /admin/bookings/{booking}/status`（status=3）
