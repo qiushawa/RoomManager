@@ -75,19 +75,15 @@ class BookingStatusUpdated extends Mailable
 
     public function content(): Content
     {
-        return new Content(
-            markdown: 'emails.booking.status-updated',
-            with: [
-                'booking' => $this->booking,
-                'statusLabel' => $this->statusLabel,
-                'statusColor' => $this->statusColor,
-                'dateSummary' => $this->dateSummary,
-                'dateSchedules' => $this->dateSchedules,
-                'totalSlotCount' => $this->totalSlotCount,
-                'tpl' => $this->tpl,
-                'mailFormat' => $this->mailFormat,
-            ],
-        );
+        // 文字與日期格式依「系統設定 → 系統郵件」
+        return $this->mailContent('emails.booking-status', [
+            'booking' => $this->booking,
+            'statusLabel' => $this->statusLabel,
+            'statusColor' => $this->statusColor,
+            'dateSummary' => $this->dateSummary,
+            'dateSchedules' => $this->dateSchedules,
+            'totalSlotCount' => $this->totalSlotCount,
+        ]);
     }
 
     public function attachments(): array

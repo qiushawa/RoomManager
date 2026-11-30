@@ -125,7 +125,11 @@
                 <h3 class="mb-2 text-xs font-medium text-a-text-muted">
                     節次表
                 </h3>
-                <BookingScheduleTable :booking="booking" :periods="periods" />
+                <BookingScheduleTable
+                    :booking="booking"
+                    :periods="periods"
+                    @open-links="emit('open-links', $event)"
+                />
             </section>
         </div>
 
@@ -195,7 +199,12 @@ import DetailSlotList, {
     type DetailSlotItem,
 } from '@/components/admin/ui/DetailSlotList.vue';
 import { TONE_TEXT_CLASSES } from '@/constants/bookingWorkspace';
-import type { AdminBookingItem, BookingStatusEnum, Period } from '@/types';
+import type {
+    AdminBookingItem,
+    BookingStatusEnum,
+    Period,
+    RecordLink,
+} from '@/types';
 import { countBookingSlots, weekdayOf } from '@/utils/bookingFormat';
 import { useEventListener } from '@vueuse/core';
 import { LoaderCircle } from 'lucide-vue-next';
@@ -222,6 +231,7 @@ const emit = defineEmits<{
     (e: 'close'): void;
     (e: 'approve', id: number): void;
     (e: 'reject', id: number, reason: string): void;
+    (e: 'open-links', links: RecordLink[]): void;
 }>();
 
 /** 各狀態在底部可執行的動作 */

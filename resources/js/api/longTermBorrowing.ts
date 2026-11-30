@@ -100,6 +100,8 @@ export interface RoomOccupancyQuery {
     endDate: string;
     /** 節次代碼（與手動新增表格相同，依時段順序 1..N，含午休） */
     periods: number[];
+    /** 包含今天以前的佔用（只供檢視歷史；預設只回傳今天起的佔用） */
+    includePast?: boolean;
 }
 
 const ALL_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7];
@@ -127,6 +129,7 @@ export async function fetchRoomOccupancy(
             end_date: query.endDate,
             periods: query.periods,
             periods_by_day: periodsByDay,
+            include_past: query.includePast ?? false,
         },
         { signal },
     );

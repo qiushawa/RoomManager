@@ -3,6 +3,8 @@
 namespace App\Services\Admin;
 
 use App\Models\CourseSchedule;
+use App\Support\PeriodLabel;
+use App\Support\Weekdays;
 use App\Models\TimeSlot;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -113,8 +115,27 @@ class LongTermRecordService
             return ['ok' => false, 'message' => '請至少選擇一個節次。', 'conflicts' => []];
         }
 
-        $startDate = (string) $data['start_date'];
+        $today = now()->toDateString();
+        $originalStart = $base->start_date?->format('Y-m-d') ?? $today;
+        $started = $originalStart < $today;
+
+        // 已過去的節次是使用紀錄：已開始的紀錄不能改開始日，結束日最早為今天
+        $startDate = $started ? $originalStart : (string) $data['start_date'];
         $endDate = (string) $data['end_date'];
+
+        if (! $started && $startDate < $today) {
+            return $this->invalid('start_date', '開始日期不可早於今天。');
+        }
+        if ($started && $endDate < $today) {
+            return $this->invalid('end_date', '結束日期不可早於今天；要提前結束請使用「撤回」。');
+        }
+
+        // 所選星期在生效期間內都要有實際的日子（否則該星期的節次使用次數為零）
+        $effectiveFrom = $started ? $today : $startDate;
+        $missing = Weekdays::missingBetween($slotsByDay->keys()->all(), $effectiveFrom, $endDate);
+        if (! empty($missing)) {
+            return $this->invalid('slots_by_day', Weekdays::labels($missing)." 不在 {$effectiveFrom}～{$endDate} 期間內，沒有實際使用的日子，請調整日期或節次。");
+        }
 
         $periodToSlotId = $this->courseScheduleService->buildPeriodToSlotIdMap(true);
         $slotIdToPeriod = array_flip($periodToSlotId);
@@ -123,7 +144,7 @@ class LongTermRecordService
             ->filter(fn (array $periods) => ! empty($periods));
 
         // 只檢查今天以後：修改只影響尚未發生的使用
-        $checkFrom = max($startDate, now()->toDateString());
+        $checkFrom = max($startDate, $today);
         $conflicts = [];
 
         if ($checkFrom <= $endDate && $periodsByDay->isNotEmpty()) {
@@ -158,6 +179,36 @@ class LongTermRecordService
             'end_date' => $endDate,
         ];
 
+        // 已開始的紀錄改了內容（教室、節次、老師、課程名稱）：今天以前保留原內容為紀錄（結束於昨天），
+        // 新的內容自今天起另成一筆；只改結束日時直接更新（不影響過去）
+        $currentSlotsByDay = $group
+            ->groupBy(fn (CourseSchedule $row) => (int) $row->day_of_week)
+            ->map(fn (Collection $rows) => $rows->flatMap(fn (CourseSchedule $row) => $row->timeSlots->pluck('id'))
+                ->map(fn ($id) => (int) $id)->unique()->sort()->values()->all())
+            ->sortKeys()
+            ->all();
+        $newSlotsByDay = $slotsByDay->map(fn (array $ids) => collect($ids)->sort()->values()->all())->all();
+        $contentChanged = (int) $base->classroom_id !== (int) $data['classroom_id']
+            || $currentSlotsByDay !== $newSlotsByDay
+            || (trim((string) $base->teacher_name) ?: null) !== $attributes['teacher_name']
+            || trim((string) $base->course_name) !== $attributes['course_name'];
+
+        if ($started && $contentChanged) {
+            DB::transaction(function () use ($group, $base, $slotsByDay, $attributes, $today) {
+                $yesterday = now()->subDay()->toDateString();
+                $group->each(fn (CourseSchedule $row) => $row->update(['end_date' => $yesterday]));
+
+                foreach ($slotsByDay as $day => $slotIds) {
+                    $row = $base->replicate(['created_at', 'updated_at']);
+                    $row->fill(['start_date' => $today, 'day_of_week' => $day] + $attributes);
+                    $row->save();
+                    $row->timeSlots()->sync($slotIds);
+                }
+            });
+
+            return ['ok' => true, 'message' => '已更新長期借用紀錄：今天以前的節次保留為紀錄，新的安排自今天起生效。', 'conflicts' => []];
+        }
+
         DB::transaction(function () use ($group, $base, $slotsByDay, $attributes) {
             // 每個星期保留一列：優先沿用同星期的既有列，其次沿用多出來的列，不足時新增
             $byDay = $group->groupBy(fn (CourseSchedule $row) => (int) $row->day_of_week);
@@ -184,7 +235,8 @@ class LongTermRecordService
     }
 
     /**
-     * 刪除整筆紀錄（手動新增僅限期間尚未結束的紀錄；匯入課程不限）。
+     * 撤回整筆紀錄：尚未開始的整筆刪除；已開始的只撤回今天起的節次（結束於昨天，之前的保留為紀錄）。
+     * 期間已結束的紀錄是過去的使用紀錄，不可撤回。
      *
      * @param  array<int, int>  $scheduleIds
      * @return array{ok: bool, message: string}
@@ -196,16 +248,53 @@ class LongTermRecordService
             return ['ok' => false, 'message' => '找不到這筆紀錄，請重新整理後再試。'];
         }
 
-        if (! $this->isRevocable($group->first())) {
-            return ['ok' => false, 'message' => '期間已結束的手動長期借用記錄無法撤回。'];
+        /** @var CourseSchedule $base */
+        $base = $group->first();
+        if (! $this->isRevocable($base)) {
+            return ['ok' => false, 'message' => '期間已結束的紀錄是過去的使用紀錄，無法撤回。'];
         }
 
-        DB::transaction(fn () => $group->each(fn (CourseSchedule $row) => $row->delete()));
+        $what = $base->type === 'course' ? '匯入課程' : '手動長期借用記錄';
 
-        return [
-            'ok' => true,
-            'message' => $group->first()->type === 'course' ? '已刪除一門匯入課程。' : '已撤回一筆手動長期借用記錄。',
-        ];
+        if (self::retire($group)) {
+            return ['ok' => true, 'message' => "已撤回{$what}今天起的節次，之前的節次保留為紀錄。"];
+        }
+
+        return ['ok' => true, 'message' => $base->type === 'course' ? '已刪除一門匯入課程。' : '已撤回一筆手動長期借用記錄。'];
+    }
+
+    /**
+     * 撤回一組列（同一筆紀錄）：已開始的改為結束於昨天，尚未開始的直接刪除。
+     *
+     * @param  Collection<int, CourseSchedule>  $rows
+     * @return bool 是否保留了過去的部分
+     */
+    public static function retire(Collection $rows): bool
+    {
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+        $kept = false;
+
+        DB::transaction(function () use ($rows, $today, $yesterday, &$kept) {
+            foreach ($rows as $row) {
+                if ($row->start_date !== null && $row->start_date->toDateString() < $today) {
+                    $row->update(['end_date' => $yesterday]);
+                    $kept = true;
+                } else {
+                    $row->delete();
+                }
+            }
+        });
+
+        return $kept;
+    }
+
+    /**
+     * @return array{ok: false, message: string, conflicts: array<int, string>, errors: array<string, array<int, string>>}
+     */
+    private function invalid(string $field, string $message): array
+    {
+        return ['ok' => false, 'message' => $message, 'conflicts' => [], 'errors' => [$field => [$message]]];
     }
 
     /**
@@ -224,8 +313,35 @@ class LongTermRecordService
         }
 
         $key = $this->groupKey($rows->first());
+        if (! $rows->every(fn (CourseSchedule $row) => $this->groupKey($row) === $key)) {
+            return null;
+        }
 
-        return $rows->every(fn (CourseSchedule $row) => $this->groupKey($row) === $key) ? $rows : null;
+        // 只送出部分列（例如跨日紀錄的其中一天）會讓整筆被拆開修改，必須是整筆的所有列
+        return $this->groupIdsOf($rows->first()) === $ids->sort()->values()->all() ? $rows : null;
+    }
+
+    /**
+     * 與指定列屬於同一筆紀錄的所有列 id（依 groupKey 的欄位比對）。
+     *
+     * @return array<int, int>
+     */
+    public function groupIdsOf(CourseSchedule $row): array
+    {
+        $key = $this->groupKey($row);
+
+        return CourseSchedule::query()
+            ->where('type', $row->type)
+            ->where('classroom_id', $row->classroom_id)
+            ->whereDate('start_date', $row->start_date)
+            ->whereDate('end_date', $row->end_date)
+            ->get()
+            ->filter(fn (CourseSchedule $candidate) => $this->groupKey($candidate) === $key)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->sort()
+            ->values()
+            ->all();
     }
 
     private function groupKey(CourseSchedule $row): string
@@ -319,10 +435,10 @@ class LongTermRecordService
         return $endDate !== null && $endDate >= now()->toDateString();
     }
 
-    /** 匯入課程一律可刪除；手動新增限期間尚未結束（已發生的使用紀錄保留） */
+    /** 期間尚未結束才可撤回（已結束的是過去的使用紀錄；已開始的只撤回今天起的部分） */
     private function isRevocable(CourseSchedule $row): bool
     {
-        return $row->type === 'course' || $this->isEditable($row);
+        return $this->isEditable($row);
     }
 
     /**
@@ -336,7 +452,7 @@ class LongTermRecordService
             ->whereIn('id', collect($item['overlap_periods'] ?? [])->map(fn ($p) => $periodToSlotId[(int) $p] ?? 0)->all())
             ->orderBy('start_time')
             ->pluck('name')
-            ->map(fn ($name) => $this->arabicPeriod((string) $name))
+            ->map(fn ($name) => PeriodLabel::arabic((string) $name))
             ->implode('、');
 
         if ($item['conflict_kind'] === 'schedule') {
@@ -351,31 +467,5 @@ class LongTermRecordService
         $status = $item['conflict_kind'] === 'short_term_pending' ? '待審核' : '已核准';
 
         return "{$dates}{$more} 節次 {$slotNames} 與{$status}短期借用（{$item['applicant_name']}）衝突";
-    }
-
-    /**
-     * 節次名稱轉阿拉伯數字：一 → 1、十一 → 11、第五節 → 5、中午午休／午休 → 午休。
-     */
-    private function arabicPeriod(string $name): string
-    {
-        $raw = trim($name);
-        if ($raw === '午休' || $raw === '中午午休') {
-            return '午休';
-        }
-
-        $core = preg_replace(['/^第/u', '/節$/u'], '', $raw);
-        if (ctype_digit($core)) {
-            return (string) (int) $core;
-        }
-
-        $digits = ['一' => 1, '二' => 2, '三' => 3, '四' => 4, '五' => 5, '六' => 6, '七' => 7, '八' => 8, '九' => 9];
-        if ($core === '十') {
-            return '10';
-        }
-        if (preg_match('/^十(.)$/u', $core, $m) && isset($digits[$m[1]])) {
-            return (string) (10 + $digits[$m[1]]);
-        }
-
-        return isset($digits[$core]) ? (string) $digits[$core] : $raw;
     }
 }

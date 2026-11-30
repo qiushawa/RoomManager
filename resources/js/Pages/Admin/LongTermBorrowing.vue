@@ -246,7 +246,13 @@ interface ManualDraftPayload {
 }
 
 // ── 狀態 ──────────────────────────────────────────────
-const activeMode = ref<LongTermPageTab>('manual');
+// 從其他頁面的節次表跳轉過來時（?tab=records&record=…）直接顯示借用紀錄
+const initialTab = new URLSearchParams(window.location.search).get('tab');
+const activeMode = ref<LongTermPageTab>(
+    LONG_TERM_PAGE_TABS.some((tab) => tab.value === initialTab)
+        ? (initialTab as LongTermPageTab)
+        : 'manual',
+);
 const pageTabs = LONG_TERM_PAGE_TABS.map((tab) => ({
     label: tab.label,
     value: tab.value,

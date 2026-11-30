@@ -367,8 +367,16 @@
             :time-slots="timeSlots"
             :processing="selected !== null && busyKey === selected.key"
             @close="selectedKey = null"
+            @open-links="recordLinks.open"
             @edit="startEdit"
             @remove="handleRemove"
+        />
+
+        <!-- 節次表同一格有多筆紀錄時選擇要開啟哪一筆 -->
+        <RecordLinkPicker
+            :links="recordLinks.choices.value"
+            @choose="recordLinks.choose"
+            @close="recordLinks.close"
         />
     </div>
 </template>
@@ -376,8 +384,10 @@
 <script setup lang="ts">
 import { AdminSearchBar, AdminStatusTabs } from '@/components/admin/filters';
 import ExpandToggle from '@/components/admin/ui/ExpandToggle.vue';
+import RecordLinkPicker from '@/components/admin/ui/RecordLinkPicker.vue';
 import { useExpandedRows } from '@/composables/useExpandedRows';
 import { useLongTermRecords } from '@/composables/useLongTermRecords';
+import { useRecordLinks } from '@/composables/useRecordLinks';
 import { TONE_CLASSES, TONE_TEXT_CLASSES } from '@/constants/bookingWorkspace';
 import {
     LONG_TERM_RECORD_COLUMNS,
@@ -399,6 +409,11 @@ import {
     formatMultiDaySummary,
     formatSlotList,
 } from '@/utils/bookingFormat';
+import {
+    LONG_TERM_LINK_PARAM,
+    clearLinkParam,
+    readLinkParam,
+} from '@/utils/recordLinks';
 import { ChevronRight } from 'lucide-vue-next';
 import { computed, onMounted, reactive, ref } from 'vue';
 import LongTermRecordEditor from './LongTermRecordEditor.vue';
@@ -485,7 +500,40 @@ const daysSummary = (record: LongTermRecord) =>
         )
         .join('；');
 
-onMounted(load);
+/** 依 course_schedule id 開啟所屬的紀錄；被目前篩選排除時清除篩選後再找 */
+const openRecordBySchedule = async (scheduleId: number): Promise<boolean> => {
+    const find = () =>
+        records.value.find((record) =>
+            record.schedule_ids.includes(scheduleId),
+        );
+    let record = find();
+    if (!record && hasNarrowingFilters.value) {
+        resetFilters();
+        await load();
+        record = find();
+    }
+    editing.value = null;
+    if (record) {
+        selectedKey.value = record.key;
+    } else {
+        notice.text = '找不到這筆長期借用紀錄，可能已被刪除。';
+        notice.ok = false;
+    }
+    return true;
+};
+
+// 長期借用在本頁開啟；短期申請前往審核工作區
+const recordLinks = useRecordLinks((link) =>
+    link.kind === 'long_term' ? openRecordBySchedule(link.scheduleId) : false,
+);
+
+onMounted(async () => {
+    await load();
+    const scheduleId = readLinkParam(LONG_TERM_LINK_PARAM);
+    if (!scheduleId) return;
+    clearLinkParam(LONG_TERM_LINK_PARAM, 'tab');
+    await openRecordBySchedule(scheduleId);
+});
 
 defineExpose({ reload: load });
 </script>

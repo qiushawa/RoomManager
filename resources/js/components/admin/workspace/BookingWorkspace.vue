@@ -132,6 +132,14 @@
             @close="drawer.close"
             @approve="approve"
             @reject="reject"
+            @open-links="recordLinks.open"
+        />
+
+        <!-- 節次表同一格有多筆紀錄時選擇要開啟哪一筆 -->
+        <RecordLinkPicker
+            :links="recordLinks.choices.value"
+            @choose="recordLinks.choose"
+            @close="recordLinks.close"
         />
 
         <!-- 核准／駁回前的二次確認 -->
@@ -143,13 +151,16 @@
 </template>
 
 <script setup lang="ts">
+import { fetchAdminBooking } from '@/api/adminBookings';
 import { AdminPagination } from '@/components/admin/table';
 import ConfirmDialog from '@/components/admin/ui/ConfirmDialog.vue';
+import RecordLinkPicker from '@/components/admin/ui/RecordLinkPicker.vue';
 import { useBookingDrawer } from '@/composables/useBookingDrawer';
 import { useBookingFilters } from '@/composables/useBookingFilters';
 import { useBookingReview } from '@/composables/useBookingReview';
 import { useBookingSelection } from '@/composables/useBookingSelection';
 import { useConfirm, type ConfirmRequest } from '@/composables/useConfirm';
+import { useRecordLinks } from '@/composables/useRecordLinks';
 import { TONE_CLASSES, type StatusTab } from '@/constants/bookingWorkspace';
 import type {
     AdminBookingItem,
@@ -164,9 +175,14 @@ import {
     batchApproveConfirmRequest,
     rejectConfirmRequest,
 } from '@/utils/bookingConfirm';
+import {
+    BOOKING_LINK_PARAM,
+    clearLinkParam,
+    readLinkParam,
+} from '@/utils/recordLinks';
 import { usePage } from '@inertiajs/vue3';
 import { Check, LoaderCircle, TriangleAlert } from 'lucide-vue-next';
-import { computed, ref, toRef } from 'vue';
+import { computed, onMounted, ref, toRef } from 'vue';
 import BookingReviewModal from './BookingReviewModal.vue';
 import BookingTable from './BookingTable.vue';
 import BookingToolbar from './BookingToolbar.vue';
@@ -223,6 +239,29 @@ const closeDrawerIfShowing = (bookingId: number) => {
 };
 
 const confirmDialog = useConfirm();
+
+/** 從列表或伺服器取得單筆申請並開啟詳情（不在目前列表中的申請也能開） */
+const openBookingById = async (bookingId: number): Promise<boolean> => {
+    const listed = props.bookings.data.find((item) => item.id === bookingId);
+    try {
+        openDrawer(listed ?? (await fetchAdminBooking(bookingId)));
+    } catch {
+        notice.value = '找不到這筆申請，可能已被刪除。';
+    }
+    return true;
+};
+
+// 短期申請在本頁開啟；長期借用前往長期借用紀錄
+const recordLinks = useRecordLinks((link) =>
+    link.kind === 'booking' ? openBookingById(link.id) : false,
+);
+
+onMounted(() => {
+    const bookingId = readLinkParam(BOOKING_LINK_PARAM);
+    if (!bookingId) return;
+    clearLinkParam(BOOKING_LINK_PARAM);
+    void openBookingById(bookingId);
+});
 
 const findBooking = (bookingId: number): AdminBookingItem | null =>
     props.bookings.data.find((item) => item.id === bookingId) ??

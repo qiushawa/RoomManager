@@ -15,6 +15,12 @@ use Inertia\Inertia;
 
 class AdminBookingController extends Controller
 {
+    private const RESULT_UPDATED = 'updated';
+
+    private const RESULT_UNCHANGED = 'unchanged';
+
+    private const RESULT_CONFLICT = 'conflict';
+
     public function __construct(private readonly AdminBookingQueryService $bookingQuery) {}
 
     public function bookings(Request $request)
@@ -45,12 +51,15 @@ class AdminBookingController extends Controller
 
         $nextStatusEnum = Booking::enumFromLegacyStatus((int) $validated['status']);
 
-        if (! $this->applyStatus($booking, $nextStatusEnum, $validated['reason'] ?? null, $bookingSlotLockService)) {
-            // 重新核准已駁回／取消的申請時，時段可能已被其他借用佔用
-            return back()->with('error', '無法核准：申請的時段已被其他借用佔用。');
-        }
+        $result = $this->applyStatus($booking, $nextStatusEnum, $validated['reason'] ?? null, $bookingSlotLockService);
 
-        return back()->with('success', '預約狀態已更新。');
+        return match ($result) {
+            // 重新核准已駁回／取消的申請時，時段可能已被其他借用佔用
+            self::RESULT_CONFLICT => back()->with('error', '無法核准：申請的時段已被其他借用佔用。'),
+            // 重複送出（連點、重送）不改寫原本的審核時間與審核人
+            self::RESULT_UNCHANGED => back()->with('success', '此申請已是這個狀態，未重複變更。'),
+            default => back()->with('success', '預約狀態已更新。'),
+        };
     }
 
     /**
@@ -72,7 +81,7 @@ class AdminBookingController extends Controller
 
         $approved = 0;
         foreach ($bookings as $booking) {
-            if ($this->applyStatus($booking, Booking::STATUS_APPROVED, null, $bookingSlotLockService)) {
+            if ($this->applyStatus($booking, Booking::STATUS_APPROVED, null, $bookingSlotLockService) === self::RESULT_UPDATED) {
                 $approved++;
             }
         }
@@ -89,9 +98,11 @@ class AdminBookingController extends Controller
 
     /**
      * 套用審核狀態、同步時段鎖並排程通知信。
-     * 回傳 false 代表時段已被其他借用佔用，狀態未變更。
+     * 以列鎖重新讀取狀態：已是目標狀態時不做任何變更（不改寫原審核時間、不重寄通知）。
+     *
+     * @return self::RESULT_*
      */
-    private function applyStatus(Booking $booking, string $nextStatusEnum, ?string $reason, BookingSlotLockService $bookingSlotLockService): bool
+    private function applyStatus(Booking $booking, string $nextStatusEnum, ?string $reason, BookingSlotLockService $bookingSlotLockService): string
     {
         $managerId = auth()->guard('admin')->id();
 
@@ -115,15 +126,27 @@ class AdminBookingController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($booking, $payload, $bookingSlotLockService) {
-                $booking->update($payload);
-                $booking->refresh();
-                $bookingSlotLockService->syncForBooking($booking);
+            $changed = DB::transaction(function () use ($booking, $nextStatusEnum, $payload, $bookingSlotLockService): bool {
+                $locked = Booking::query()->whereKey($booking->getKey())->lockForUpdate()->first();
+                if (! $locked || $locked->status_enum === $nextStatusEnum) {
+                    return false;
+                }
+
+                $locked->update($payload);
+                $locked->refresh();
+                $bookingSlotLockService->syncForBooking($locked);
+
+                return true;
             });
         } catch (UniqueConstraintViolationException) {
             $booking->refresh();
 
-            return false;
+            return self::RESULT_CONFLICT;
+        }
+
+        $booking->refresh();
+        if (! $changed) {
+            return self::RESULT_UNCHANGED;
         }
 
         if (! empty($booking->borrower?->email)) {
@@ -133,7 +156,7 @@ class AdminBookingController extends Controller
             });
         }
 
-        return true;
+        return self::RESULT_UPDATED;
     }
 
     /**
@@ -152,9 +175,17 @@ class AdminBookingController extends Controller
         return response()->json([
             'week_start' => $start->toDateString(),
             'occupied' => $booking->classroom_id
-                ? $availability->getOccupiedData((int) $booking->classroom_id, $start, $end, $booking->id)
+                ? $availability->getOccupiedData((int) $booking->classroom_id, $start, $end, $booking->id, withRefs: true)
                 : [],
         ]);
+    }
+
+    /**
+     * 單筆申請（與列表相同格式）：從節次表點選其他申請時開啟詳情，不受目前列表篩選影響。
+     */
+    public function show(Booking $booking)
+    {
+        return response()->json(['booking' => $this->bookingQuery->item($booking)]);
     }
 
     public function notifications()

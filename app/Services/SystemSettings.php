@@ -156,7 +156,7 @@ class SystemSettings
     }
 
     /**
-     * @return array{date_format:string,show_schedule_detail:bool}
+     * @return array{date_format:string}
      */
     public function mailFormat(): array
     {

@@ -4,6 +4,8 @@ namespace App\Services\Admin;
 
 use App\Models\Booking;
 use App\Models\CourseSchedule;
+use App\Support\Weekdays;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -22,6 +24,8 @@ class ManualLongTermBorrowingService
      */
     public function create(array $validated, int $managerId): array
     {
+        $this->assertWeekdaysOccur($validated);
+
         $periodToSlotId = $this->longTermCourseScheduleService->buildPeriodToSlotIdMap(true);
         $analysis = $this->manualLongTermConflictService->analyzeConflicts($validated, $periodToSlotId);
         $conflictResolution = $validated['conflict_resolution'] ?? [];
@@ -312,6 +316,34 @@ class ManualLongTermBorrowingService
             'rejected_count' => $rejectedCount,
             'has_slot_resolutions' => $hasSlotResolutions,
         ];
+    }
+
+    /**
+     * 所選的每個星期在期間內都至少要有一天，否則新增的借用實際使用次數為零
+     * （例如期間只有週二，卻選了週三的節次）。
+     *
+     * @param array<string,mixed> $validated
+     */
+    private function assertWeekdaysOccur(array $validated): void
+    {
+        $byDay = $validated['periods_by_day'] ?? null;
+        $weekdays = collect($validated['day_of_week'] ?? [])
+            ->map(fn ($day) => (int) $day)
+            ->filter(fn (int $day) => ! is_array($byDay) || ! empty($byDay[$day] ?? $byDay[(string) $day] ?? []))
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $from = Carbon::parse((string) $validated['start_date'])->toDateString();
+        $to = Carbon::parse((string) $validated['end_date'])->toDateString();
+        $missing = Weekdays::missingBetween($weekdays, $from, $to);
+
+        if (! empty($missing)) {
+            throw ValidationException::withMessages([
+                'periods' => Weekdays::labels($missing)." 不在 {$from}～{$to} 期間內，沒有實際使用的日子，請調整日期或節次。",
+            ]);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@
 namespace App\Mail\Concerns;
 
 use App\Services\Mail\MailTemplates;
+use Illuminate\Mail\Mailables\Content;
 use App\Services\SystemSettings;
 
 /**
@@ -16,7 +17,7 @@ trait UsesMailTemplate
     /** @var array<string, string> 已替換代碼的主旨、標題、內文與按鈕文字 */
     public array $tpl = [];
 
-    /** @var array{date_format:string,show_schedule_detail:bool} */
+    /** @var array{date_format:string} */
     public array $mailFormat = [];
 
     /**
@@ -42,6 +43,16 @@ trait UsesMailTemplate
         $this->tpl = MailTemplates::fill($templates[static::TEMPLATE], $this->placeholderValues());
 
         return $this;
+    }
+
+    /**
+     * 郵件內容（唯一版面 views/emails/layout.blade.php）。
+     *
+     * @param  array<string, mixed>  $with
+     */
+    protected function mailContent(string $view, array $with): Content
+    {
+        return new Content(html: $view, with: $with + ['tpl' => $this->tpl, 'mailFormat' => $this->mailFormat]);
     }
 
     /**

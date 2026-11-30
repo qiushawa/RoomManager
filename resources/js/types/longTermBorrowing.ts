@@ -76,6 +76,8 @@ export interface ManualConflictItem {
     booking_id: number | null;
     booking_status: 'pending' | 'approved' | 'rejected' | 'cancelled' | null;
     applicant_name: string;
+    /** 短期借用的事由 */
+    reason?: string;
     conflict_slots?: ManualConflictSlot[];
 }
 

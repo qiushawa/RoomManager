@@ -81,6 +81,7 @@ resources/
 - `ConfirmDialog`：二次確認視窗（搭配 `useConfirm`；Esc 只關閉確認層）
 - `DetailSlotList`：詳情視窗的每日節次清單，例如 `2026-11-30 (一)　1、2、午休`
 - `ExpandToggle`：跨日資料的展開／收合按鈕
+- `RecordLinkPicker`：節次表同一格有多筆紀錄時，選擇要開啟哪一筆
 
 ### api
 - `adminBookings.ts`：審核列表、核准／駁回／批次核准、申請所在週的教室佔用
@@ -91,6 +92,7 @@ resources/
 - 審核：`useBookingFilters`、`useBookingReview`、`useBookingDrawer`、`useBookingSelection`
 - 長期借用：`useLongTermOccupancy`、`useLongTermRecords`、`useLongTermRecordEdit`
 - 設定：`useSystemSettingsForm`（所有設定一個表單、一次儲存）
+- 節次表跳轉：`useRecordLinks`（一筆直接開啟、多筆交給 `RecordLinkPicker`；同頁能開就開，否則前往紀錄所在頁面）
 - 通用：`useConfirm`、`useExpandedRows`（預設展開）、`useAdminNotifications`、`useAdminTheme`、`useScheduleStatus`、`useConfirmDelete`、`useTableFilters`
 
 ### constants
@@ -98,9 +100,10 @@ resources/
 - `longTermRecords.ts`：紀錄來源、期間狀態、表格欄位、長期借用頁分頁
 - `settingsTabs.ts`：系統設定分頁與各分頁負責的驗證錯誤
 - `mailTemplates.ts`：各郵件名稱、收件對象與欄位說明
-- `statistics.ts`、`detailModal.ts`、`admin.ts`、`longTermBorrowing.ts`、`index.ts`
+- `statistics.ts`、`admin.ts`、`longTermBorrowing.ts`、`index.ts`
 
 ### utils
+- `recordLinks.ts`：紀錄網址（`/admin/bookings?booking=`、`/admin/long-term-borrowing?tab=records&record=`）與網址參數讀取
 - `period.ts`：`toArabicPeriod`（第五節→5、中午午休→午休）
 - `bookingFormat.ts`：星期、節次清單、日期區間、跨日摘要
 - `bookingConfirm.ts`：核准／駁回確認視窗的內容
@@ -117,7 +120,8 @@ resources/
 2. 跨日資料（短期申請、長期借用紀錄、課表匯入預覽）預設展開，可收合。
 3. 核准、駁回、批次核准都需經 `ConfirmDialog` 確認。
 4. 長期借用的期間只看紀錄自身的起訖日；畫面上不再顯示或篩選「學期」。
-5. 數字使用 `admin-num`（等寬數字）；狀態色只用於狀態與衝突。
+5. 後台詳情的節次表（短期申請、長期借用紀錄）中，其他佔用格可點選開啟該筆紀錄；短期借用的提示為「日期、申請人、事由」，課表／長期借用維持課程、指導老師。
+6. 數字使用 `admin-num`（等寬數字）；狀態色只用於狀態與衝突。
 
 ## 4. 匯入規範
 

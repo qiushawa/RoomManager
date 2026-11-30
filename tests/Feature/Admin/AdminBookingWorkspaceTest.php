@@ -158,18 +158,48 @@ class AdminBookingWorkspaceTest extends TestCase
         // 2026-12-02 為週三，所在週為 11-30（一）至 12-06（日）
         $viewed = $this->createBooking('E301', Booking::STATUS_PENDING, '2026-12-02');
         $classroom = $viewed->classroom;
-        $this->createBooking('E301', Booking::STATUS_APPROVED, '2026-12-04', $classroom);
+        $other = $this->createBooking('E301', Booking::STATUS_APPROVED, '2026-12-04', $classroom);
         $this->createBooking('E301', Booking::STATUS_APPROVED, '2026-12-09', $classroom); // 下一週，不應出現
 
         $response = $this->actingAs($this->admin, 'admin')
             ->getJson("/admin/bookings/{$viewed->id}/occupancy?week_start=2026-12-02")
             ->assertOk()
             ->assertJsonPath('week_start', '2026-11-30')
-            ->assertJsonPath('occupied.2026-12-04.3.status', 'approved');
+            ->assertJsonPath('occupied.2026-12-04.3.status', 'approved')
+            // 後台附上來源紀錄 id，供節次表點選跳轉
+            ->assertJsonPath('occupied.2026-12-04.3.booking_id', $other->id);
 
         $occupied = $response->json('occupied');
         $this->assertArrayNotHasKey('2026-12-02', $occupied, '檢視的申請本身不應被算成佔用');
         $this->assertArrayNotHasKey('2026-12-09', $occupied);
+    }
+
+    public function test_single_booking_can_be_fetched_regardless_of_list_filters(): void
+    {
+        $booking = $this->createBooking('E303', Booking::STATUS_APPROVED, '2026-12-04');
+
+        $this->actingAs($this->admin, 'admin')
+            ->getJson("/admin/bookings/{$booking->id}")
+            ->assertOk()
+            ->assertJsonPath('booking.id', $booking->id)
+            ->assertJsonPath('booking.status_enum', Booking::STATUS_APPROVED)
+            ->assertJsonPath('booking.classroom.code', 'E303');
+
+        $this->actingAs($this->admin, 'admin')->getJson('/admin/bookings/999999')->assertNotFound();
+    }
+
+    public function test_public_occupancy_does_not_expose_record_ids(): void
+    {
+        $booking = $this->createBooking('E304', Booking::STATUS_APPROVED, '2026-12-04');
+
+        $occupied = app(\App\Services\RoomAvailabilityService::class)->getOccupiedData(
+            $booking->classroom_id,
+            \Illuminate\Support\Carbon::parse('2026-11-30'),
+            \Illuminate\Support\Carbon::parse('2026-12-06'),
+        );
+
+        $this->assertSame('approved', $occupied['2026-12-04']['3']['status']);
+        $this->assertArrayNotHasKey('booking_id', $occupied['2026-12-04']['3']);
     }
 
     public function test_occupancy_requires_valid_week_start(): void

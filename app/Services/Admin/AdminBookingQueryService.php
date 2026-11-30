@@ -6,6 +6,7 @@ use App\Services\SystemSettings;
 use App\Models\Booking;
 use App\Models\BookingDate;
 use App\Models\TimeSlot;
+use App\Support\FilterInput;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -49,14 +50,15 @@ class AdminBookingQueryService
      */
     public function filtersFrom(Request $request, ?string $defaultStatus = null): array
     {
-        $rawStatus = $request->has('status') ? $request->input('status') : $defaultStatus;
-        $flag = $request->input('flag');
-        $building = strtoupper((string) $request->input('building', ''));
-        $date = (string) $request->input('date', '');
+        // 只接受純量值：網址被改成陣列時視為未填（避免 HTTP 500）
+        $rawStatus = FilterInput::nullableString($request, 'status') ?? $defaultStatus;
+        $flag = FilterInput::string($request, 'flag');
+        $building = strtoupper(FilterInput::string($request, 'building'));
+        $date = FilterInput::string($request, 'date');
 
         return [
             'status' => Booking::enumFromFilterValue($rawStatus),
-            'search' => trim((string) $request->input('search', '')) ?: null,
+            'search' => FilterInput::string($request, 'search') ?: null,
             'building' => $this->buildingPrefixes($building) ? $building : null,
             'flag' => in_array($flag, [self::FLAG_CONFLICT, self::FLAG_TODAY], true) ? $flag : null,
             'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && strtotime($date) ? $date : null,
@@ -132,6 +134,19 @@ class AdminBookingQueryService
         $conflicts = $this->conflictService->conflictsFor($paginator->getCollection());
 
         return $paginator->through(fn (Booking $booking) => $this->formatBooking($booking, $conflicts[$booking->id] ?? []));
+    }
+
+    /**
+     * 單筆申請（含衝突），格式與列表相同。
+     *
+     * @return array<string, mixed>
+     */
+    public function item(Booking $booking): array
+    {
+        $booking->loadMissing(['borrower', 'classroom', 'bookingDates.timeSlots']);
+        $conflicts = $this->conflictService->conflictsFor($booking->newCollection([$booking]));
+
+        return $this->formatBooking($booking, $conflicts[$booking->id] ?? []);
     }
 
     /**

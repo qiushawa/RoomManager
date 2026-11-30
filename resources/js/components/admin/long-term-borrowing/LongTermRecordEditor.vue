@@ -65,7 +65,13 @@
                 :classrooms="classrooms"
                 :errors="fieldErrors"
                 :id-prefix="`lt-edit-${record.key}`"
+                :min-date="today"
+                :start-date-locked="started"
             />
+
+            <p v-if="started" class="-mt-1 px-4 pb-3 text-xs text-a-text-muted">
+                這筆紀錄已開始：今天以前的節次是使用紀錄，不會被修改。若變更教室、節次、老師或課程名稱，原內容會在昨天結束並保留為紀錄，新的內容自今天起生效；只改結束日期則直接更新。
+            </p>
 
             <LongTermSlotPicker
                 v-model="selectedSlots"
@@ -75,7 +81,7 @@
                 :hint-data="occupancy.hintData.value"
                 :status-text="occupancyStatusText"
                 :status-error="Boolean(occupancy.error.value)"
-                hint="可跨多個星期選取（例如週一、週三上課的同一門課）。表格已排除這筆紀錄原本佔用的節次。"
+                hint="可跨多個星期選取（例如週一、週三上課的同一門課）。表格只顯示今天起的佔用，並已排除這筆紀錄原本佔用的節次。"
             />
 
             <!-- 底部操作列 -->
@@ -144,6 +150,8 @@ const emit = defineEmits<{
 }>();
 
 const {
+    today,
+    started,
     form,
     periods,
     weekDates,

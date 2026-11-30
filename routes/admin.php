@@ -29,6 +29,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/reviews', [AdminBookingController::class, 'reviews'])->name('reviews');
         Route::get('/borrowing-records', [AdminBookingController::class, 'borrowingRecords'])->name('borrowingRecords');
         Route::patch('/bookings/batch-status', [AdminBookingController::class, 'batchUpdateBookingStatus'])->name('bookings.batchStatus');
+        Route::get('/bookings/{booking}', [AdminBookingController::class, 'show'])->whereNumber('booking')->name('bookings.show');
         Route::get('/bookings/{booking}/occupancy', [AdminBookingController::class, 'occupancy'])->name('bookings.occupancy');
         Route::patch('/bookings/{booking}/status', [AdminBookingController::class, 'updateBookingStatus'])->name('bookings.updateStatus');
         Route::get('/notifications', [AdminBookingController::class, 'notifications'])->name('notifications');

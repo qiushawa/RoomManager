@@ -41,7 +41,12 @@
                 :id="`${idPrefix}-start`"
                 v-model="startDate"
                 type="date"
-                class="admin-control admin-num w-full px-2"
+                :min="minDate || undefined"
+                :disabled="startDateLocked"
+                :title="
+                    startDateLocked ? '已開始的紀錄不能修改開始日期' : undefined
+                "
+                class="admin-control admin-num w-full px-2 disabled:cursor-not-allowed disabled:opacity-60"
             />
             <p
                 v-if="errors.start_date"
@@ -72,6 +77,7 @@
                 :id="`${idPrefix}-end`"
                 v-model="endDate"
                 type="date"
+                :min="minDate || undefined"
                 class="admin-control admin-num w-full px-2"
             />
             <p
@@ -152,12 +158,18 @@ withDefaults(
         /** 結束日期旁的快捷按鈕文字（例如「帶入至課表結束日」），留空則不顯示 */
         quickRangeLabel?: string;
         quickRangeDisabled?: boolean;
+        /** 最早可選的日期（修改紀錄時為今天：過去的節次是紀錄） */
+        minDate?: string;
+        /** 開始日期不可修改（紀錄已開始） */
+        startDateLocked?: boolean;
     }>(),
     {
         errors: () => ({}),
         idPrefix: 'lt',
         quickRangeLabel: '',
         quickRangeDisabled: false,
+        minDate: '',
+        startDateLocked: false,
     },
 );
 

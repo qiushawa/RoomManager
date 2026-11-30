@@ -5,6 +5,7 @@ import type {
     SelectedSlot,
     TimeSlotOption,
 } from '@/types';
+import { formatDateToYYYYMMDD } from '@/utils/date';
 import {
     buildLongTermGridPeriods,
     buildLongTermWeekTemplate,
@@ -46,6 +47,13 @@ export function useLongTermRecordEdit(
     timeSlots: () => TimeSlotOption[],
 ) {
     const periods = computed(() => buildLongTermGridPeriods(timeSlots()));
+
+    /**
+     * 過去的節次是使用紀錄：日期最早只能選今天；已開始的紀錄不能改開始日，
+     * 改了教室或節次時，今天以前保留為紀錄，新的安排自今天起生效（由後端拆分）。
+     */
+    const today = formatDateToYYYYMMDD(new Date());
+    const started = !!record.start_date && record.start_date < today;
     const weekDates = buildLongTermWeekTemplate();
 
     const form = reactive({
@@ -136,6 +144,8 @@ export function useLongTermRecordEdit(
     });
 
     return {
+        today,
+        started,
         form,
         periods,
         weekDates,
