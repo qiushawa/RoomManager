@@ -29,14 +29,17 @@ class RoomAvailabilityService
      *
      * @param int|null $excludeBookingId 排除的短期申請（管理端檢視某筆申請時，不把它自己算成佔用）
      */
-    public function getOccupiedData(int $classroomId, Carbon $startDate, Carbon $endDate, ?int $excludeBookingId = null): array
+    /**
+     * @param  bool  $withRefs  後台用：每格附上來源紀錄的 id（booking_id／schedule_id），供點選跳轉；前台不提供
+     */
+    public function getOccupiedData(int $classroomId, Carbon $startDate, Carbon $endDate, ?int $excludeBookingId = null, bool $withRefs = false): array
     {
         $room = Classroom::find($classroomId);
         if (!$room) {
             return [];
         }
 
-        return $this->calculateOccupancy($room, $startDate, $endDate, null, $excludeBookingId);
+        return $this->calculateOccupancy($room, $startDate, $endDate, null, $excludeBookingId, $withRefs);
     }
 
     /**
@@ -56,7 +59,7 @@ class RoomAvailabilityService
         return $result;
     }
 
-    private function calculateOccupancy(Classroom $room, Carbon $startDate, Carbon $endDate, ?Collection $holidays = null, ?int $excludeBookingId = null): array
+    private function calculateOccupancy(Classroom $room, Carbon $startDate, Carbon $endDate, ?Collection $holidays = null, ?int $excludeBookingId = null, bool $withRefs = false): array
     {
         if (is_null($holidays)) {
             $holidays = Holiday::whereBetween('date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])->get();
@@ -81,6 +84,7 @@ class RoomAvailabilityService
                 'title' => $booking->reason,
                 'applicant' => $booking->borrower ? $booking->borrower->name : null,
                 'instructor' => $booking->teacher,
+                'booking_id' => (int) $booking->id,
             ];
 
             $bookingDates = $booking->bookingDates
@@ -134,7 +138,8 @@ class RoomAvailabilityService
                         'status' => 'course',
                         'level' => $scheduleLevel,
                         'title' => $course->course_name,
-                        'instructor' => $course->teacher_name
+                        'instructor' => $course->teacher_name,
+                        'schedule_id' => (int) $course->id,
                     ]);
                 }
             }
@@ -148,7 +153,8 @@ class RoomAvailabilityService
                         'level' => (int) ($bookingData['level'] ?? Booking::LEVEL_PENDING),
                         'title' => $bookingData['title'],
                         'applicant' => $bookingData['applicant'],
-                        'instructor' => $bookingData['instructor']
+                        'instructor' => $bookingData['instructor'],
+                        'booking_id' => $bookingData['booking_id'],
                     ]);
                 }
             }
@@ -175,11 +181,13 @@ class RoomAvailabilityService
                 }
 
                 $occupiedData[$dateStr] = collect($bestBySlot)
-                    ->mapWithKeys(function ($item, $slotName) {
+                    ->mapWithKeys(function ($item, $slotName) use ($withRefs) {
                         $val = ['status' => $item['status']];
                         if (!empty($item['title'])) $val['title'] = $item['title'];
                         if (!empty($item['applicant'])) $val['applicant'] = $item['applicant'];
                         if (!empty($item['instructor'])) $val['instructor'] = $item['instructor'];
+                        if ($withRefs && !empty($item['booking_id'])) $val['booking_id'] = $item['booking_id'];
+                        if ($withRefs && !empty($item['schedule_id'])) $val['schedule_id'] = $item['schedule_id'];
                         return [$slotName => $val];
                     })
                     ->toArray();

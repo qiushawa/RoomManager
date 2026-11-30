@@ -3,8 +3,10 @@ import type {
     ManualConflictItem,
     OccupiedData,
     OccupiedItem,
+    RecordLink,
     WeekDate,
 } from '@/types';
+import { formatDateRange } from '@/utils/bookingFormat';
 import { useDebounceFn } from '@vueuse/core';
 import { computed, ref, watch } from 'vue';
 
@@ -15,6 +17,8 @@ interface OccupancySource {
     periods: number[];
     /** 排除的列（修改紀錄時排除整筆紀錄自己的所有列，避免自己原本的節次被鎖住） */
     excludeScheduleIds?: number[];
+    /** 包含今天以前的佔用；預設只看今天起（過去的節次是紀錄，不算佔用） */
+    includePast?: boolean;
 }
 
 const MAX_LISTED_DATES = 4;
@@ -37,7 +41,8 @@ export function useLongTermOccupancy(
     const loadedKey = ref('');
 
     const query = computed(() => {
-        const { classroomId, startDate, endDate, periods } = source();
+        const { classroomId, startDate, endDate, periods, includePast } =
+            source();
         if (
             !classroomId ||
             !startDate ||
@@ -51,6 +56,7 @@ export function useLongTermOccupancy(
             startDate,
             endDate,
             periods,
+            includePast: includePast ?? false,
         };
     });
 
@@ -133,6 +139,7 @@ export function useLongTermOccupancy(
                 titles: string[];
                 teachers: string[];
                 sources: string[];
+                links: RecordLink[];
             }
         >();
 
@@ -146,6 +153,7 @@ export function useLongTermOccupancy(
                     titles: [],
                     teachers: [],
                     sources: [],
+                    links: [],
                 };
                 if (item.course_name) cell.titles.push(item.course_name);
                 if (item.teacher_name) cell.teachers.push(item.teacher_name);
@@ -156,6 +164,13 @@ export function useLongTermOccupancy(
                 cell.sources.push(
                     [item.source_label, range].filter(Boolean).join(' '),
                 );
+                cell.links.push({
+                    kind: 'long_term',
+                    scheduleId: item.id,
+                    label: [item.course_name || item.source_label, range]
+                        .filter(Boolean)
+                        .join(' · '),
+                });
                 cells.set(key, cell);
             }
         }
@@ -168,6 +183,7 @@ export function useLongTermOccupancy(
                 instructor: [...new Set(cell.teachers)].join('、') || undefined,
                 applicant: [...new Set(cell.sources)].join('；') || undefined,
                 locked: true,
+                links: cell.links,
             });
         }
         return data;
@@ -183,6 +199,8 @@ export function useLongTermOccupancy(
                 dates: Set<string>;
                 approved: boolean;
                 names: Set<string>;
+                reasons: Set<string>;
+                links: Map<number, RecordLink>;
             }
         >();
 
@@ -196,11 +214,26 @@ export function useLongTermOccupancy(
                     dates: new Set<string>(),
                     approved: false,
                     names: new Set<string>(),
+                    reasons: new Set<string>(),
+                    links: new Map<number, RecordLink>(),
                 };
                 if (slot.date) cell.dates.add(slot.date);
                 if (item.conflict_kind === 'short_term_approved')
                     cell.approved = true;
                 if (item.applicant_name) cell.names.add(item.applicant_name);
+                if (item.reason) cell.reasons.add(item.reason);
+                if (item.booking_id && !cell.links.has(item.booking_id))
+                    cell.links.set(item.booking_id, {
+                        kind: 'booking',
+                        id: item.booking_id,
+                        label: [
+                            item.applicant_name,
+                            formatDateRange(item.start_date, item.end_date),
+                            item.reason,
+                        ]
+                            .filter(Boolean)
+                            .join(' · '),
+                    });
                 cells.set(key, cell);
             }
         }
@@ -212,10 +245,21 @@ export function useLongTermOccupancy(
             setCell(data, cell.weekday, cell.period, {
                 status: cell.approved ? 'approved' : 'pending',
                 title: `短期借用 ${dates.length} 天`,
-                instructor:
-                    dates.length > MAX_LISTED_DATES ? `${listed} 等` : listed,
                 applicant: [...cell.names].join('、') || undefined,
                 remaining_count: dates.length,
+                // 提示只顯示日期、申請人、事由
+                details: [
+                    {
+                        label: `日期（${dates.length} 天）`,
+                        value:
+                            dates.length > MAX_LISTED_DATES
+                                ? `${listed} 等`
+                                : listed,
+                    },
+                    { label: '申請人', value: [...cell.names].join('、') },
+                    { label: '事由', value: [...cell.reasons].join('；') },
+                ],
+                links: [...cell.links.values()],
             });
         }
         return data;

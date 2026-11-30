@@ -74,6 +74,8 @@
                 :occupied-data="mergedData"
                 :theme="isDark ? 'dark' : 'light'"
                 readonly
+                linkable
+                @open-links="emit('open-links', $event)"
             />
         </div>
     </div>
@@ -95,6 +97,7 @@ import type {
     OccupiedItem,
     OccupiedStatus,
     Period,
+    RecordLink,
     SelectedSlot,
     WeekDate,
 } from '@/types';
@@ -110,6 +113,11 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 const props = defineProps<{
     booking: AdminBookingItem;
     periods: Period[];
+}>();
+
+const emit = defineEmits<{
+    /** 點選其他佔用格：開啟該筆紀錄 */
+    (e: 'open-links', links: RecordLink[]): void;
 }>();
 
 const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
@@ -254,12 +262,60 @@ const selectedSlots = computed<SelectedSlot[]>(() =>
 const toItem = (raw: OccupiedItem | OccupiedStatus): OccupiedItem =>
     typeof raw === 'string' ? { status: raw } : raw;
 
+/**
+ * 其他佔用加上可點選的紀錄連結；短期申請的提示改為「日期、申請人、事由」，
+ * 課表／長期借用維持原本的課程、指導老師。
+ */
+const withLinks = (
+    date: string,
+    raw: OccupiedItem | OccupiedStatus,
+): OccupiedItem | OccupiedStatus => {
+    const item = toItem(raw);
+    if (item.booking_id) {
+        return {
+            ...item,
+            details: [
+                { label: '日期', value: date },
+                { label: '申請人', value: item.applicant ?? '' },
+                { label: '事由', value: item.title ?? '' },
+            ],
+            links: [
+                {
+                    kind: 'booking',
+                    id: item.booking_id,
+                    label: [item.applicant, date, item.title]
+                        .filter(Boolean)
+                        .join(' · '),
+                },
+            ],
+        };
+    }
+    if (item.schedule_id) {
+        return {
+            ...item,
+            links: [
+                {
+                    kind: 'long_term',
+                    scheduleId: item.schedule_id,
+                    label: [item.title, item.instructor]
+                        .filter(Boolean)
+                        .join(' · '),
+                },
+            ],
+        };
+    }
+    return raw;
+};
+
 /** 其他佔用＋申請節次：申請節次無重疊時維持「已選取」，有重疊則以衝突狀態顯示 */
 const mergedData = computed<OccupiedData>(() => {
     const others = cache.value.get(currentWeek.value) ?? {};
     const data: OccupiedData = {};
-    for (const [date, slots] of Object.entries(others))
-        data[date] = { ...slots };
+    for (const [date, slots] of Object.entries(others)) {
+        data[date] = {};
+        for (const [slot, raw] of Object.entries(slots))
+            data[date][slot] = withLinks(date, raw);
+    }
 
     const conflicts = new Map(
         props.booking.conflicts.map((conflict) => [
@@ -278,6 +334,8 @@ const mergedData = computed<OccupiedData>(() => {
                     status: CONFLICT_STATUS[conflict.type],
                     title: `${CONFLICT_TYPE_CONFIG[conflict.type].label}：${conflict.title}`,
                     instructor: conflict.detail ?? undefined,
+                    // 衝突格仍可點選開啟對方的紀錄
+                    links: other ? toItem(other).links : undefined,
                 };
             } else if (other) {
                 const item = toItem(other);

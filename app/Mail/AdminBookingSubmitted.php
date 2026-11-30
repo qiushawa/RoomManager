@@ -66,18 +66,14 @@ class AdminBookingSubmitted extends Mailable implements ShouldQueue
      */
     public function content(): Content
     {
-        return new Content(
-            markdown: 'emails.admin.booking-submitted',
-            with: [
-                'booking' => $this->booking,
-                'timeSlots' => $this->timeSlots,
-                'dateSummary' => $this->dateSummary,
-                'dateSchedules' => $this->dateSchedules,
-                'totalSlotCount' => $this->totalSlotCount,
-                'tpl' => $this->tpl,
-                'mailFormat' => $this->mailFormat,
-            ],
-        );
+        // 文字與日期格式依「系統設定 → 系統郵件」
+        return $this->mailContent('emails.admin-submitted', [
+            'booking' => $this->booking,
+            'timeSlots' => $this->timeSlots,
+            'dateSummary' => $this->dateSummary,
+            'dateSchedules' => $this->dateSchedules,
+            'totalSlotCount' => $this->totalSlotCount,
+        ]);
     }
 
     /**

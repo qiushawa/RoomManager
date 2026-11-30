@@ -41,9 +41,25 @@ export interface OccupiedItem {
     remaining_count?: number;
     conflict_key?: string;
     booking_id?: number;
+    /** 後台：來源的課表／長期借用列 id */
+    schedule_id?: number;
     /** 即使表格允許點選佔用格，此格仍不可選（例如長期借用表格中的既有課表） */
     locked?: boolean;
+    /** 後台：滑鼠提示要顯示的欄位（有值時取代預設的課程／指導老師／申請人） */
+    details?: OccupiedDetail[];
+    /** 後台：點選此格可開啟的紀錄（同一格可能有多筆） */
+    links?: RecordLink[];
 }
+
+export interface OccupiedDetail {
+    label: string;
+    value: string;
+}
+
+/** 可從節次表開啟的紀錄：短期申請或長期借用（以其中一列 course_schedule 指向整筆紀錄） */
+export type RecordLink =
+    | { kind: 'booking'; id: number; label: string }
+    | { kind: 'long_term'; scheduleId: number; label: string };
 
 export type OccupiedData = Record<
     string,

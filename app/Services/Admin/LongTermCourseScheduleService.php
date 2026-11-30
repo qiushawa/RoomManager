@@ -5,6 +5,7 @@ namespace App\Services\Admin;
 use App\Models\Classroom;
 use App\Models\CourseSchedule;
 use App\Models\TimeSlot;
+use App\Support\Weekdays;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -135,7 +136,10 @@ class LongTermCourseScheduleService
      * @param array<int, int> $periodToSlotId
      * @return array<int, array<string, mixed>>
      */
-    public function fetchImportedSchedulesForClassrooms(string $startDate, string $endDate, Collection $classrooms, array $periodToSlotId): array
+    /**
+     * @param  array{year:int,seme:int}|null  $schoolTerm  指定校方學年學期；未指定時由開始日推算
+     */
+    public function fetchImportedSchedulesForClassrooms(string $startDate, string $endDate, Collection $classrooms, array $periodToSlotId, ?array $schoolTerm = null): array
     {
         $groupedClassrooms = $classrooms
             ->groupBy(fn ($room) => $this->extractBuildingCode((string) $room->code) ?? '__UNKNOWN_BUILDING__');
@@ -147,7 +151,7 @@ class LongTermCourseScheduleService
             throw new \RuntimeException("教室代碼無法判斷大樓，目前支援：{$supported}。");
         }
 
-        ['year' => $year, 'seme' => $seme] = $this->schoolTermForDate($startDate);
+        ['year' => $year, 'seme' => $seme] = $schoolTerm ?? $this->schoolTermForDate($startDate);
         $importCommand = (string) config('services.nfu_schedule_import.command');
         $importScript = (string) config('services.nfu_schedule_import.script');
 
@@ -218,13 +222,15 @@ class LongTermCourseScheduleService
     }
 
     /**
-     * 以新匯入的課表取代這些教室「期間重疊」的既有匯入課表（手動新增的長期借用不受影響）。
+     * 以新匯入的課表取代這些教室在「所選期間內」的既有匯入課表（手動新增的長期借用不受影響）。
+     * 期間外的部分保留（跨越期間的舊課表會被拆成前後兩段）；今天以前的部分是使用紀錄，不會被取代。
      * 生效期間即匯入時指定的課表起訖日（上課週），與學期無關。
      *
      * @param Collection<int, int> $classroomIds
      * @param array<int, array<string, mixed>> $rows
+     * @return int 實際建立的課程列數
      */
-    public function replaceImportedSchedules(string $startDate, string $endDate, Collection $classroomIds, array $rows): void
+    public function replaceImportedSchedules(string $startDate, string $endDate, Collection $classroomIds, array $rows): int
     {
         if ($rows === []) {
             throw ValidationException::withMessages(['import' => '未取得可匯入的課表，既有課表已保留。']);
@@ -232,22 +238,46 @@ class LongTermCourseScheduleService
 
         $importedClassroomIds = array_unique(array_column($rows, 'classroom_id'));
 
-        DB::transaction(function () use ($startDate, $endDate, $classroomIds, $importedClassroomIds, $rows): void {
-            CourseSchedule::query()
+        return DB::transaction(function () use ($startDate, $endDate, $classroomIds, $importedClassroomIds, $rows): int {
+            $today = now()->toDateString();
+            $existing = CourseSchedule::query()
                 ->where('type', 'course')
                 ->whereIn('classroom_id', $classroomIds->intersect($importedClassroomIds)->all())
                 ->overlapping($startDate, $endDate)
                 ->lockForUpdate()
-                ->get()
-                ->each(fn (CourseSchedule $schedule) => $schedule->delete());
+                ->get();
 
+            // 這段期間在今天以前已有匯入課表的教室：過去的部分保留為紀錄，新課表自今天起生效；
+            // 沒有過去資料的教室（第一次匯入）照填寫的起日建立
+            $classroomsWithHistory = $existing
+                ->filter(fn (CourseSchedule $row) => $row->start_date->toDateString() < $today)
+                ->pluck('classroom_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->all();
+
+            // 只取代所選期間：期間外（之前、之後）的既有課表保留
+            ScheduleRangeCutter::cut($existing, $startDate, $endDate);
+
+            $created = 0;
             foreach ($rows as $row) {
                 $timeSlotIds = $row['time_slot_ids'] ?? [];
                 unset($row['time_slot_ids']);
 
+                if (in_array((int) $row['classroom_id'], $classroomsWithHistory, true)) {
+                    $row['start_date'] = max((string) $row['start_date'], $today);
+                }
+                // 期間內沒有這個星期的任何一天：使用次數為零，不建立
+                if (! Weekdays::occursBetween((int) $row['day_of_week'], (string) $row['start_date'], (string) $row['end_date'])) {
+                    continue;
+                }
+
                 $schedule = CourseSchedule::create($row);
                 $schedule->timeSlots()->sync($timeSlotIds);
+                $created++;
             }
+
+            return $created;
         }, 3);
     }
 

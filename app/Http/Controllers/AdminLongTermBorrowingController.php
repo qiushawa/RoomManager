@@ -13,6 +13,7 @@ use App\Services\Admin\LongTermCourseScheduleService;
 use App\Services\Admin\LongTermRecordService;
 use App\Services\Admin\ManualLongTermBorrowingService;
 use App\Services\Admin\ManualLongTermConflictService;
+use App\Services\Admin\ScheduleRangeCutter;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -187,7 +188,8 @@ class AdminLongTermBorrowingController extends Controller
                 $validated['start_date'],
                 $validated['end_date'],
                 $classrooms,
-                $periodToSlotId
+                $periodToSlotId,
+                $this->schoolTermFrom($validated)
             );
         } catch (\Throwable $e) {
             Log::error('previewCourseSchedules failed', [
@@ -253,7 +255,8 @@ class AdminLongTermBorrowingController extends Controller
                 $validated['start_date'],
                 $validated['end_date'],
                 $classrooms,
-                $periodToSlotId
+                $periodToSlotId,
+                $this->schoolTermFrom($validated)
             );
         } catch (\Throwable $e) {
             return back()->withErrors([
@@ -261,9 +264,9 @@ class AdminLongTermBorrowingController extends Controller
             ]);
         }
 
-        $this->longTermCourseScheduleService->replaceImportedSchedules($validated['start_date'], $validated['end_date'], $classroomIds, $rows);
+        $created = $this->longTermCourseScheduleService->replaceImportedSchedules($validated['start_date'], $validated['end_date'], $classroomIds, $rows);
 
-        return back()->with('success', '課表匯入完成，共新增 ' . count($rows) . ' 筆課程。');
+        return back()->with('success', '課表匯入完成，共新增 ' . $created . ' 筆課程。');
     }
 
     public function previewManualLongTermBorrowingConflicts(PreviewManualLongTermBorrowingConflictsRequest $request)
@@ -271,7 +274,11 @@ class AdminLongTermBorrowingController extends Controller
         $validated = $request->validated();
 
         $periodToSlotId = $this->longTermCourseScheduleService->buildPeriodToSlotIdMap(true);
-        $analysis = $this->manualLongTermConflictService->analyzeConflicts($validated, $periodToSlotId);
+        $analysis = $this->manualLongTermConflictService->analyzeConflicts(
+            $validated,
+            $periodToSlotId,
+            (bool) ($validated['include_past'] ?? false),
+        );
 
         return response()->json([
             'message' => '衝突分析完成。',
@@ -316,9 +323,16 @@ class AdminLongTermBorrowingController extends Controller
 
         $managerId = (int) (auth()->guard('admin')->id() ?? 0);
 
-        DB::transaction(function () use ($bookingId, $managerId): void {
-            $this->bookingRejectionService->rejectBookingsByIds([$bookingId], $managerId, Booking::activeStatusEnums());
-        });
+        $rejected = DB::transaction(
+            fn (): int => $this->bookingRejectionService->rejectBookingsByIds([$bookingId], $managerId, Booking::activeStatusEnums())
+        );
+
+        // 申請不存在或已不是待審核／已核准（例如已被駁回、取消）時，沒有任何資料被更新
+        if ($rejected === 0) {
+            return response()->json([
+                'message' => '找不到可駁回的短期借用（可能已被刪除或已處理），請重新整理後再試。',
+            ], 422);
+        }
 
         return response()->json([
             'message' => '衝突處理已執行，該短期借用已整筆駁回。',
@@ -359,6 +373,7 @@ class AdminLongTermBorrowingController extends Controller
         $startDate = $validated['start_date'] ?? now()->toDateString();
         $endDate = $validated['end_date'] ?? ($validated['start_date'] ?? '9999-12-31');
 
+        // 只撤回所選期間（且今天起）的節次：期間外與已過去的部分保留
         $deleted = DB::transaction(function () use ($classroom, $startDate, $endDate) {
             $rows = CourseSchedule::query()
                 ->where('classroom_id', $classroom->id)
@@ -366,19 +381,18 @@ class AdminLongTermBorrowingController extends Controller
                 ->overlapping($startDate, $endDate)
                 ->lockForUpdate()
                 ->get();
-            $rows->each(fn (CourseSchedule $row) => $row->delete());
 
-            return $rows->count();
+            return ScheduleRangeCutter::cut($rows, $startDate, $endDate);
         }, 3);
 
-        $message = "已撤回 {$classroom->code} 的課表匯入，共刪除 {$deleted} 筆。";
+        $message = "已撤回 {$classroom->code} 在所選期間的課表匯入，共 {$deleted} 筆課程受影響（期間外與今天以前的節次保留）。";
 
         return $request->expectsJson()
             ? response()->json(['message' => $message, 'deleted' => $deleted])
             : back()->with('success', $message);
     }
 
-    public function revokeManualLongTermBorrowing(Request $request, CourseSchedule $schedule)
+    public function revokeManualLongTermBorrowing(Request $request, CourseSchedule $schedule, LongTermRecordService $recordService)
     {
         $fail = fn (string $message) => $request->expectsJson()
             ? response()->json(['message' => $message], 422)
@@ -390,11 +404,27 @@ class AdminLongTermBorrowingController extends Controller
             return $fail('僅能撤回期間尚未結束的手動長期借用記錄。');
         }
 
-        $schedule->delete();
+        // 以整筆紀錄為單位撤回（跨日紀錄不會只撤回其中一天）；已開始的只撤回今天起的節次
+        $result = $recordService->delete($recordService->groupIdsOf($schedule));
+        if (! $result['ok']) {
+            return $fail($result['message']);
+        }
+        $message = $result['message'];
 
         return $request->expectsJson()
-            ? response()->json(['message' => '已撤回一筆手動長期借用記錄。'])
-            : back()->with('success', '已撤回一筆手動長期借用記錄。');
+            ? response()->json(['message' => $message])
+            : back()->with('success', $message);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array{year:int,seme:int}|null
+     */
+    private function schoolTermFrom(array $validated): ?array
+    {
+        return isset($validated['school_year'], $validated['school_seme'])
+            ? ['year' => (int) $validated['school_year'], 'seme' => (int) $validated['school_seme']]
+            : null;
     }
 
     private function validateCourseImport(Request $request): array
@@ -404,7 +434,12 @@ class AdminLongTermBorrowingController extends Controller
             'classroom_ids.*' => ['integer', 'exists:classrooms,id'],
             'start_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:1912-08-01'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+            // 選填：指定要匯入的校方學年學期（未填則由開始日推算）；只用於查詢校方課表，不建立學期資料
+            'school_year' => ['nullable', 'integer', 'min:1', 'max:999', 'required_with:school_seme'],
+            'school_seme' => ['nullable', 'integer', 'in:1,2', 'required_with:school_year'],
         ], [
+            'school_year.required_with' => '請選擇學年。',
+            'school_seme.required_with' => '請選擇學期。',
             'start_date.required' => '請填寫課表開始日期。',
             'start_date.date_format' => '請填寫有效的課表開始日期。',
             'start_date.after_or_equal' => '課表開始日期須為 1912 年 8 月 1 日或之後。',

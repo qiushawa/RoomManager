@@ -43,6 +43,8 @@ class AdminManagementFlowTest extends TestCase
 
     public function test_course_import_uses_entered_dates_and_preserves_manual_bookings(): void
     {
+        // 匯入期間尚未開始，撤回時整筆刪除
+        $this->travelTo('2026-08-01 09:00:00');
         $this->actingAs($this->createAdmin(), 'admin');
         $classroom = Classroom::factory()->create(['code' => 'BGC101']);
         TimeSlot::factory()->create(['name' => '1']);
@@ -84,15 +86,16 @@ class AdminManagementFlowTest extends TestCase
             'end_date' => '2026-12-31',
         ]);
 
-        // 重新匯入：取代期間重疊的匯入課表，手動新增不受影響
+        // 重新匯入：只取代所選期間內的匯入課表（期間之後的部分保留），手動新增不受影響
         $payload['start_date'] = '2026-08-31';
         $payload['end_date'] = '2026-09-23';
         $this->post(route('admin.longTermBorrowing.import'), $payload)->assertSessionHasNoErrors();
         $this->assertModelExists($manual);
-        $this->assertModelMissing($imported);
         $this->assertSame('2026-09-01', $manual->refresh()->start_date->toDateString());
         $this->assertDatabaseCount('semesters', 0);
-        $course = CourseSchedule::query()->where('type', 'course')->sole();
+        $this->assertSame('2026-09-24', $imported->refresh()->start_date->toDateString(), '期間之後的舊課表保留');
+        $this->assertSame('2026-09-30', $imported->end_date->toDateString());
+        $course = CourseSchedule::query()->where('type', 'course')->whereKeyNot($imported->id)->sole();
         $this->assertSame($payload['start_date'], $course->start_date->toDateString());
         $this->assertSame($payload['end_date'], $course->end_date->toDateString());
 
@@ -103,15 +106,48 @@ class AdminManagementFlowTest extends TestCase
             Carbon::parse('2026-09-30 12:00'),
         );
         $this->assertSame('course', $occupied['2026-09-23']['1']['status']);
-        $this->assertArrayNotHasKey('2026-09-30', $occupied);
+        $this->assertSame('course', $occupied['2026-09-30']['1']['status'], '期間之後保留的舊課表');
 
         $this->delete(route('admin.longTermBorrowing.revoke', [
             'classroom' => $classroom,
             'start_date' => $payload['start_date'],
             'end_date' => $payload['end_date'],
         ]))->assertSessionHasNoErrors();
+        // 只撤回所選期間：期間之後的舊課表與手動新增都保留
         $this->assertModelMissing($course);
+        $this->assertModelExists($imported);
         $this->assertModelExists($manual);
+    }
+
+    public function test_course_import_can_choose_the_school_term(): void
+    {
+        $this->actingAs($this->createAdmin(), 'admin');
+        $classroom = Classroom::factory()->create(['code' => 'BGC101']);
+        TimeSlot::factory()->create(['name' => '1']);
+        config([
+            'services.nfu_schedule_import.command' => PHP_BINARY,
+            // 測試用指令只回應 115 學年上學期的查詢
+            'services.nfu_schedule_import.script' => './tests/Fixtures/course-schedule-cli.php',
+        ]);
+
+        // 開始日 2027-03-01 預設推算為 115 學年下學期 → 查不到
+        $payload = ['classroom_ids' => [$classroom->id], 'start_date' => '2027-03-01', 'end_date' => '2027-06-30'];
+        $this->postJson(route('admin.longTermBorrowing.preview'), $payload)->assertStatus(422);
+
+        // 手動指定 115 學年上學期 → 以指定學期查詢，課程期間仍是填寫的起訖日
+        $payload += ['school_year' => 115, 'school_seme' => 1];
+        $this->postJson(route('admin.longTermBorrowing.preview'), $payload)
+            ->assertOk()
+            ->assertJsonPath('schedules.0.start_date', '2027-03-01');
+
+        $this->post(route('admin.longTermBorrowing.import'), $payload)->assertSessionHasNoErrors();
+        $this->assertSame('2027-06-30', CourseSchedule::query()->where('type', 'course')->sole()->end_date->toDateString());
+        $this->assertDatabaseCount('semesters', 0);
+
+        // 學年與學期需一起指定
+        $this->postJson(route('admin.longTermBorrowing.preview'), ['school_seme' => 2, 'school_year' => null] + $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('school_year');
     }
 
     public function test_admin_can_create_and_toggle_classroom(): void

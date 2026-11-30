@@ -98,7 +98,7 @@
             </template>
 
             <!-- 代碼：點一下插入到游標所在的欄位 -->
-            <span class="pt-1 text-[13px] text-a-text-2">可用代碼</span>
+            <span class="pt-1 text-[13px] text-a-text-2">插入</span>
             <div class="flex flex-wrap items-center gap-1">
                 <button
                     v-for="item in availablePlaceholders"
@@ -135,14 +135,6 @@
                         {{ item.example }}
                     </option>
                 </select>
-            </label>
-            <label class="inline-flex items-center gap-1.5">
-                <input
-                    v-model="format.show_schedule_detail"
-                    type="checkbox"
-                    class="accent-a-accent"
-                />
-                列出每日借用節次
             </label>
         </div>
 

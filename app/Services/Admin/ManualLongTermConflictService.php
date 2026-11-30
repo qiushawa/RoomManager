@@ -4,16 +4,32 @@ namespace App\Services\Admin;
 
 use App\Models\Booking;
 use App\Models\CourseSchedule;
+use App\Support\Weekdays;
+use Illuminate\Support\Carbon;
 
 class ManualLongTermConflictService
 {
     /**
+     * 分析與既有課表／長期借用／短期借用的衝突。
+     *
+     * 已過去的日期是「使用紀錄」，不算衝突：預設只檢查今天起的日期，
+     * 因此長期借用可以覆蓋或更新到過去曾被佔用的節次。
+     * $includePast 只供檢視歷史（例如已結束紀錄的節次表）使用。
+     *
      * @param array<string,mixed> $validated
      * @param array<int,int> $periodToSlotId
      * @return array<string,mixed>
      */
-    public function analyzeConflicts(array $validated, array $periodToSlotId): array
+    public function analyzeConflicts(array $validated, array $periodToSlotId, bool $includePast = false): array
     {
+        // 統一為 Y-m-d，才能與今天比較
+        foreach (['start_date', 'end_date'] as $field) {
+            $validated[$field] = Carbon::parse((string) $validated[$field])->toDateString();
+        }
+        if (! $includePast) {
+            $validated['start_date'] = max($validated['start_date'], now()->toDateString());
+        }
+
         $dayOfWeeks = collect($validated['day_of_week'] ?? [])->map(fn ($d) => (int) $d)->unique()->sort()->values()->all();
         $selectedByDay = $this->buildSelectedPeriodsByDay($validated, $dayOfWeeks);
         $selectedSlotIdsByDay = [];
@@ -31,7 +47,8 @@ class ManualLongTermConflictService
         $hasSelectableSlot = collect($selectedSlotIdsByDay)
             ->contains(fn ($slotIds) => ! empty($slotIds));
 
-        if (! $hasSelectableSlot) {
+        // 整段期間都已過去：沒有需要檢查的日期
+        if (! $hasSelectableSlot || (string) $validated['start_date'] > (string) ($validated['end_date'] ?? '')) {
             return [
                 'conflicts' => [],
                 'schedule_conflict_count' => 0,
@@ -62,6 +79,13 @@ class ManualLongTermConflictService
             $weekday = (int) $row->day_of_week;
             $selectedSlotIds = $selectedSlotIdsByDay[$weekday] ?? [];
             if (empty($selectedSlotIds)) {
+                continue;
+            }
+
+            // 兩段期間的交集內要真的有這個星期，才會在同一天上課（例如交集只有週二，週三的課不衝突）
+            $overlapFrom = max((string) $validated['start_date'], $row->start_date->toDateString());
+            $overlapTo = min((string) $validated['end_date'], $row->end_date->toDateString());
+            if (! Weekdays::occursBetween($weekday, $overlapFrom, $overlapTo)) {
                 continue;
             }
 
@@ -283,6 +307,7 @@ class ManualLongTermConflictService
                 'booking_id' => (int) $bookingId,
                 'booking_status' => $statusEnum,
                 'applicant_name' => (string) ($booking->borrower?->name ?? ''),
+                'reason' => (string) ($booking->reason ?? ''),
                 'conflict_slots' => $conflictSlots,
             ];
         }

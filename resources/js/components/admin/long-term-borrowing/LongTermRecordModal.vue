@@ -2,7 +2,7 @@
     <AdminModal
         :open="record !== null"
         :labelledby="titleId"
-        :size="compact ? 'lg' : 'xl'"
+        size="xl"
         @close="emit('close')"
     >
         <template v-if="record" #header>
@@ -117,18 +117,16 @@
                 <DetailSlotList :items="slotItems" />
             </section>
 
-            <!-- 節次表：天數少時依天數給固定寬度，避免單日時被撐得過寬 -->
-            <section
-                :style="
-                    compact ? { maxWidth: `${scheduleWidth}px` } : undefined
-                "
-            >
+            <!-- 節次表：週一至週日，含紀錄期間內教室的其他佔用（與短期申請詳情相同） -->
+            <section>
                 <h3 class="mb-2 text-xs font-medium text-a-text-muted">
                     節次表
                 </h3>
                 <RecordScheduleTable
-                    :days="record.days"
+                    :key="record.key"
+                    :record="record"
                     :time-slots="timeSlots"
+                    @open-links="emit('open-links', $event)"
                 />
             </section>
         </div>
@@ -140,7 +138,7 @@
                 :processing="processing"
                 :label="record.kind === 'import' ? '刪除課程' : '撤回'"
                 :confirm-text="confirmText"
-                disabled-hint="期間已結束的手動新增紀錄無法撤回"
+                disabled-hint="期間已結束的紀錄是過去的使用紀錄，無法撤回"
                 @confirm="emit('remove', record)"
             >
                 <template #secondary>
@@ -167,14 +165,10 @@ import DetailSlotList, {
     type DetailSlotItem,
 } from '@/components/admin/ui/DetailSlotList.vue';
 import {
-    isCompactDetailLayout,
-    scheduleTableWidth,
-} from '@/constants/detailModal';
-import {
     LONG_TERM_RECORD_STATUS_CONFIG,
     LONG_TERM_SCHEDULE_TYPE_LABELS,
 } from '@/constants/longTermRecords';
-import type { LongTermRecord, TimeSlotOption } from '@/types';
+import type { LongTermRecord, RecordLink, TimeSlotOption } from '@/types';
 import { weekdayLabel } from '@/utils';
 import { formatDateRange } from '@/utils/bookingFormat';
 import { computed, useId } from 'vue';
@@ -195,14 +189,10 @@ const emit = defineEmits<{
     (e: 'close'): void;
     (e: 'edit', record: LongTermRecord): void;
     (e: 'remove', record: LongTermRecord): void;
+    (e: 'open-links', links: RecordLink[]): void;
 }>();
 
 const titleId = useId();
-
-/** 欄數＝這筆紀錄佔用的星期數 */
-const columns = computed(() => props.record?.days.length ?? 1);
-const compact = computed(() => isCompactDetailLayout(columns.value));
-const scheduleWidth = computed(() => scheduleTableWidth(columns.value));
 
 /** 文字節次清單：每個星期一行 */
 const slotItems = computed<DetailSlotItem[]>(() =>
@@ -221,6 +211,9 @@ const confirmText = computed(() => {
         .map((day) => weekdayLabel(day.day_of_week))
         .join('、');
     const what = `${room}「${record.course_name || '長期借用'}」（${days}，共 ${record.slot_count} 節）`;
+    // 已開始的紀錄只撤回今天起的節次，之前的保留為紀錄
+    if (record.status === 'active')
+        return `將撤回 ${what} 今天起的節次；今天以前的節次保留為紀錄。確定嗎？`;
     return record.kind === 'import'
         ? `將刪除匯入課程 ${what}（期間 ${formatDateRange(record.start_date, record.end_date)}），確定嗎？`
         : `將刪除 ${what} 這筆紀錄，確定要撤回嗎？`;

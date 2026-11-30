@@ -94,7 +94,7 @@ app/
 | 單筆最多天數／節數 | `booking_max_days` / `booking_max_slots` | 0（不限制） |
 | 黑名單預設停權 | `blacklist_default_mode` / `blacklist_default_days` | 到目前學期結束 |
 | 館別清單（代號、名稱） | `buildings` | `config/school.php` |
-| 系統郵件內容／格式 | `mail_templates` / `mail_format` | 原本郵件的文字、`Y年m月d日` |
+| 系統郵件內容／日期格式 | `mail_templates` / `mail_format` | 舊版（CodeIgniter）郵件的文字、日期 `Y-m-d` |
 
 館別只儲存代號與名稱，其餘由代號推導（`SystemSettings::expandBuilding`）：
 第 1 碼為校區、其後為館別代碼，例如 `BGC` → 校區 `B`、館別 `GC`、教室前綴 `BGC`/`GC`、首頁名稱「名稱 代號」。
@@ -194,22 +194,28 @@ GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔�
 ### 3. 教室佔用計算（`RoomAvailabilityService`）
 
 逐日計算：假日 → 課表與長期借用（依星期與自身起訖日）→ 短期申請（pending / approved），
-同一節以優先度較高者顯示。`getOccupiedData` 可排除指定申請（審核詳情不把自己算成佔用）。
+同一節以優先度較高者顯示。`getOccupiedData` 可排除指定申請（審核詳情不把自己算成佔用）；
+後台傳 `withRefs: true` 時每格附上 `booking_id`／`schedule_id` 供節次表點選跳轉（前台不提供）。
+單筆申請：`GET /admin/bookings/{booking}`（與列表相同格式，不受篩選影響）。
 
 ### 4. 長期借用
 
+- 過去的節次是紀錄：`ManualLongTermConflictService::analyzeConflicts` 只檢查今天起的日期（`include_past` 只供檢視歷史），
+  因此長期借用可以覆蓋或更新到過去曾被佔用的節次。
 - 手動新增：`POST /admin/long-term-borrowing/manual`，先以 `.../manual/conflicts` 分析與課表、短期申請的衝突。
 - 課表匯入：`POST .../preview` 預覽 → `POST .../import` 匯入（以 `scheduleCLI.py` 查詢校方課表）。
-- 撤回匯入：`DELETE .../import/{classroom}?start_date=&end_date=`（撤回期間重疊的匯入課表）。
+- 撤回匯入：`DELETE .../import/{classroom}?start_date=&end_date=`（撤回期間重疊、尚未結束的匯入課表；已開始的改為結束於昨天）。
 - 借用紀錄：`GET|PATCH|DELETE .../records`（篩選 `status=active|upcoming|ended`、`kind`、`building`、`search`）。
-  - 修改：期間尚未結束才可修改，衝突只檢查今天以後。
-  - 刪除：匯入課程一律可刪；手動新增限期間尚未結束。
+  - 修改：期間尚未結束才可修改，衝突只檢查今天以後。已開始的紀錄開始日固定、結束日不得早於今天；
+    變更教室或節次時，原列改為結束於昨天，新的安排自今天起建立新列（只改文字欄位或結束日則就地更新）。
+  - 撤回：`LongTermRecordService::retire`，尚未開始的刪除、已開始的改為結束於昨天；已結束的不可撤回。
 
 ### 5. 系統設定與郵件
 
 - `PUT /admin/settings`：一次驗證並儲存所有設定（交易內寫入，全有或全無）。
 - `POST /admin/settings/mail-preview`：以範例申請套用未儲存的內容，回傳主旨與 HTML。
 - `POST /admin/settings/semesters`：新增學期（立即生效）。
+- 郵件版面只有一種：`views/emails/layout.blade.php`（單欄、資料列以細線分隔，不使用彩色區塊）；各郵件在 `views/emails/*.blade.php`，資料列共用 `views/emails/partials/rows.blade.php`。
 - 郵件文字可使用代碼 `{申請人}`、`{教室}`、`{借用日期}`、`{節數}`、`{審核結果}`；
   寄送時跳脫 HTML，但保留 Markdown 的條列、粗體與小標。
 
@@ -269,6 +275,7 @@ GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔�
   - `2026_11_27_000002`：`blacklists.classroom_id`
   - `2026_11_27_000003`：`course_schedules.class_name`
   - `2026_11_29_000001`：長期借用與學期脫鉤（以學期起訖補齊課程日期後移除 `semester_id`；可回滾）
+  - `2026_11_30_000001`：郵件預設改為舊版格式；刪除「與上一版預設完全相同」的已存郵件設定，改過的內容保留
 
 ### Seeder 執行順序
 

@@ -213,20 +213,60 @@ class SystemSettingsTest extends TestCase
         $this->assertDatabaseCount('settings', 0);
     }
 
-    public function test_mails_keep_original_wording_until_edited(): void
+    public function test_mails_default_to_the_old_system_wording_in_a_single_plain_layout(): void
     {
-        [$classroom, $slots] = $this->classroomWithSlots(1);
-        $this->postBooking($classroom, [[now()->addDays(3)->toDateString(), [$slots[0]->id]]])->assertSessionHasNoErrors();
+        [$classroom, $slots] = $this->classroomWithSlots(2);
+        $date = now()->addDays(3)->toDateString();
+        $this->postBooking($classroom, [[$date, [$slots[0]->id, $slots[1]->id]]])->assertSessionHasNoErrors();
+        $classroomLabel = trim($classroom->code.' '.$classroom->name);
 
+        // 舊版「教室申請單」：寄給管理員
+        $booking = Booking::query()->with(['borrower', 'classroom', 'bookingDates.timeSlots'])->sole();
+        $admin = new AdminBookingSubmitted($booking);
+        $html = $admin->render();
+        $this->assertSame('教室申請單', $admin->envelope()->subject);
+        $this->assertStringContainsString('已收到借用 <strong>'.e($classroomLabel).'</strong> 的申請單', $html);
+        $this->assertHasRow($html, '學號', 'B7777777');
+        $this->assertHasRow($html, '指導老師', '王老師');
+        $this->assertHasRow($html, '日期', $date);   // 預設日期格式 Y-m-d
+        $this->assertHasRow($html, '節次', '1、2');
+        // 樸素版面：不使用 Laravel 郵件元件、不使用彩色
+        $this->assertStringNotContainsString('x-mail', $html);
+        $this->assertStringNotContainsString('color: red', $html);
+
+        // 舊版「教室借用申請-審核結果」
+        $booking->forceFill(['status_enum' => Booking::STATUS_REJECTED, 'rejection_reason' => '時段已有活動'])->save();
+        $status = new BookingStatusUpdated($booking->fresh(['borrower', 'classroom', 'bookingDates.timeSlots']));
+        $html = $status->render();
+        $this->assertSame('教室借用申請-審核結果', $status->envelope()->subject);
+        $this->assertStringContainsString('審核結果：<strong>不通過</strong>', $html);
+        $this->assertHasRow($html, '原因', '時段已有活動');
+        $this->assertStringContainsString('本信件由系統自動發送，請勿回覆！', $html);
+
+        // 申請已送出（舊版沒有，依舊版風格）：含取消申請連結
         Mail::assertQueued(BookingSubmitted::class, function (BookingSubmitted $mail) {
             $html = $mail->render();
 
-            return $mail->envelope()->subject === '【教室借用系統】您的借用申請已送出'
-                && str_contains($html, '教室借用申請已送出')
-                && str_contains($html, '注意事項')
-                && str_contains($html, now()->addDays(3)->format('Y年m月d日'))
-                && str_contains($html, '借用日期與節數明細');
+            return $mail->envelope()->subject === '教室借用申請-已送出'
+                && str_contains($html, '已收到您的教室借用申請')
+                && str_contains($html, '>取消申請</a>');
         });
+    }
+
+    public function test_cross_day_booking_lists_each_day_and_total(): void
+    {
+        [$classroom, $slots] = $this->classroomWithSlots(2);
+        $first = now()->addDays(3)->toDateString();
+        $second = now()->addDays(4)->toDateString();
+        $this->postBooking($classroom, [
+            [$first, [$slots[0]->id]],
+            [$second, [$slots[0]->id, $slots[1]->id]],
+        ])->assertSessionHasNoErrors();
+
+        $html = (new AdminBookingSubmitted(Booking::query()->sole()))->render();
+        $this->assertHasRow($html, '日期', "{$first}　1");
+        $this->assertHasRow($html, '', "{$second}　1、2");
+        $this->assertHasRow($html, '合計', '共 2 天、3 節');
     }
 
     public function test_edited_mail_content_placeholders_and_format_are_used_when_sending(): void
@@ -243,13 +283,13 @@ class SystemSettingsTest extends TestCase
         $this->actingAs($this->admin, 'admin')
             ->put(route('admin.settings.update'), $this->settingsPayload([
                 'mail_templates' => $templates,
-                'mail_format' => ['date_format' => 'Y-m-d', 'show_schedule_detail' => false],
+                'mail_format' => ['date_format' => 'Y年m月d日'],
             ]))
             ->assertSessionHasNoErrors();
 
         [$classroom, $slots] = $this->classroomWithSlots(2);
-        $date = now()->addDays(3)->toDateString();
-        $this->postBooking($classroom, [[$date, [$slots[0]->id, $slots[1]->id]]])->assertSessionHasNoErrors();
+        $date = now()->addDays(3);
+        $this->postBooking($classroom, [[$date->toDateString(), [$slots[0]->id, $slots[1]->id]]])->assertSessionHasNoErrors();
 
         Mail::assertQueued(BookingSubmitted::class, function (BookingSubmitted $mail) use ($date) {
             $html = $mail->render();
@@ -258,10 +298,9 @@ class SystemSettingsTest extends TestCase
                 && str_contains($html, '感謝申請')
                 && str_contains($html, '規則測試 你好，共 2 節。')
                 && str_contains($html, '撤回申請')
-                && preg_match('#<li[^>]*>第一點</li>#', $html) === 1  // 條列（郵件會內嵌樣式）
-                && str_contains($html, $date)                    // 日期格式 Y-m-d
-                && ! str_contains($html, '借用日期與節數明細')    // 關閉每日明細
-                && ! str_contains($html, '<script>alert(1)</script>'); // 內文跳脫 HTML
+                && preg_match('#<li[^>]*>第一點</li>#', $html) === 1     // 條列
+                && str_contains($html, $date->format('Y年m月d日'))         // 日期格式
+                && ! str_contains($html, '<script>alert(1)</script>');    // 內文跳脫 HTML
         });
     }
 
@@ -299,17 +338,25 @@ class SystemSettingsTest extends TestCase
             ->postJson(route('admin.settings.mailPreview'), [
                 'type' => MailTemplates::BOOKING_STATUS,
                 'template' => ['subject' => '結果：{審核結果}', 'heading' => '預覽標題', 'intro' => '哈囉 {申請人}', 'outro' => '', 'button' => ''],
-                'format' => ['date_format' => 'Y/m/d', 'show_schedule_detail' => true],
+                'format' => ['date_format' => 'Y/m/d'],
             ])
             ->assertOk()
             ->assertJsonPath('subject', '結果：已通過');
 
         $html = $response->json('html');
-        $this->assertStringContainsString('預覽標題', $html);
+        $this->assertStringContainsString('預覽標題：<strong>通過</strong>', $html);
         $this->assertStringContainsString('哈囉 王小明', $html);
-        $this->assertStringContainsString('借用日期與節數明細', $html);
         $this->assertStringContainsString(now()->addWeek()->startOfWeek()->format('Y/m/d'), $html);
         $this->assertDatabaseCount('bookings', 0);
+    }
+
+    /**
+     * 郵件資料列：左欄標籤、右欄內容。
+     */
+    private function assertHasRow(string $html, string $label, string $value): void
+    {
+        $pattern = '#>'.preg_quote(e($label), '#').'</td>\s*<td[^>]*>'.preg_quote(e($value), '#').'</td>#u';
+        $this->assertMatchesRegularExpression($pattern, $html, "找不到資料列「{$label}：{$value}」");
     }
 
     /**

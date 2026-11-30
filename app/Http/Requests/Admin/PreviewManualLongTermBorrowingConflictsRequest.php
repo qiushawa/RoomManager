@@ -24,6 +24,8 @@ class PreviewManualLongTermBorrowingConflictsRequest extends FormRequest
             'day_of_week.*' => ['integer', 'between:1,7'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+            // 檢視歷史用（已結束紀錄的節次表）；預設只看今天起的佔用
+            'include_past' => ['nullable', 'boolean'],
             'periods' => ['required', 'array', 'min:1'],
             'periods.*' => ['integer', 'min:1'],
             'periods_by_day' => ['nullable', 'array'],

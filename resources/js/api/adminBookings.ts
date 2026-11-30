@@ -7,6 +7,7 @@
 
 import { BOOKING_STATUS_CONFIG } from '@/constants/bookingWorkspace';
 import type {
+    AdminBookingItem,
     BookingStatusEnum,
     BookingWorkspaceFilters,
     OccupiedData,
@@ -101,4 +102,14 @@ export async function fetchBookingWeekOccupancy(
         },
     );
     return (response.data?.occupied ?? {}) as OccupiedData;
+}
+
+/** 單筆申請（與列表相同格式，不受目前篩選影響）：從節次表點選其他申請時使用 */
+export async function fetchAdminBooking(
+    bookingId: number,
+): Promise<AdminBookingItem> {
+    const response = await window.axios.get(
+        withBase(`/admin/bookings/${bookingId}`),
+    );
+    return response.data.booking as AdminBookingItem;
 }

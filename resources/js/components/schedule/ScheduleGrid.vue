@@ -71,11 +71,13 @@
                         <!-- 佔用狀態格子 -->
                         <div
                             v-else-if="getOccupiedStatus(day.fullDate, period.code) && (!allowOccupiedSelection || isLockedCell(day.fullDate, period.code))"
-                            class="group absolute inset-0 flex items-center justify-center text-xs text-white cursor-not-allowed z-10 hover:z-[60]"
+                            class="group absolute inset-0 z-10 flex items-center justify-center text-xs text-white hover:z-[60]"
                             :class="[
                                 getStatusClass(getOccupiedStatus(day.fullDate, period.code)),
-                                isHighlighted(day.fullDate, period.code) ? 'ring-2 ring-offset-1 ring-orange-500 animate-pulse-once' : ''
+                                isHighlighted(day.fullDate, period.code) ? 'ring-2 ring-offset-1 ring-orange-500 animate-pulse-once' : '',
+                                getLinks(getOccupiedItem(day.fullDate, period.code)).length ? 'cursor-pointer hover:brightness-110' : 'cursor-not-allowed',
                             ]"
+                            @click="openLinks(getOccupiedItem(day.fullDate, period.code))"
                         >
                             <span v-if="isLockedCell(day.fullDate, period.code)" class="truncate px-1 text-[11px] leading-tight">
                                 {{ getItemTitle(getOccupiedItem(day.fullDate, period.code)) }}
@@ -84,6 +86,7 @@
                             <OccupiedTooltip
                                 :item="getOccupiedItem(day.fullDate, period.code)"
                                 :show-below="pIndex < 3"
+                                :linkable="linkable"
                             />
                         </div>
 
@@ -106,6 +109,7 @@
                             <OccupiedTooltip
                                 :item="getOccupiedItem(day.fullDate, period.code)"
                                 :show-below="pIndex < 3"
+                                :linkable="linkable"
                             />
                         </div>
 
@@ -114,9 +118,10 @@
                             v-else
                             :for="`slot-${day.fullDate}-${period.code}`"
                             class="group absolute inset-0 flex items-center justify-center select-none"
-                            :class="readonly ? 'cursor-default' : 'cursor-pointer'"
+                            :class="readonly && !getLinks(getHintItem(day.fullDate, period.code)).length ? 'cursor-default' : 'cursor-pointer'"
                             @mousedown.prevent="handleMouseDown(day, period)"
                             @mouseenter="handleMouseEnter(day, period)"
+                            @click="readonly && openLinks(getHintItem(day.fullDate, period.code))"
                             @dragstart="preventDragDefault"
                         >
                             <input
@@ -144,6 +149,7 @@
                                 <OccupiedTooltip
                                     :item="getHintItem(day.fullDate, period.code)"
                                     :show-below="pIndex < 3"
+                                :linkable="linkable"
                                 />
                             </template>
 
@@ -185,7 +191,7 @@
  * - 高亮效果（用於顯示剛提交的時段）
  */
 import { useScheduleStatus } from '@/composables';
-import type { HighlightInfo, OccupiedData, OccupiedItem, OccupiedStatus, Period, SelectedSlot, WeekDate } from '@/types';
+import type { HighlightInfo, OccupiedData, OccupiedItem, OccupiedStatus, Period, RecordLink, SelectedSlot, WeekDate } from '@/types';
 import { formatHeaderDate, formatPeriodLabel, formatSlotLabel, formatTime } from '@/utils';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import OccupiedTooltip from './OccupiedTooltip.vue';
@@ -208,9 +214,12 @@ const props = withDefaults(
         hintData?: OccupiedData;
         /** 唯讀：只顯示選取與佔用狀態，不可點選或拖曳 */
         readonly?: boolean;
+        /** 後台：佔用格帶有 links 時可點選開啟該紀錄（觸發 open-links） */
+        linkable?: boolean;
     }>(),
     {
         readonly: false,
+        linkable: false,
         occupiedData: () => ({}),
         hintData: () => ({}),
         modelValue: () => [],
@@ -228,7 +237,15 @@ const props = withDefaults(
 const emit = defineEmits<{
     (e: 'update:modelValue', value: SelectedSlot[]): void;
     (e: 'occupied-click', payload: { date: string; period: string; item: unknown }): void;
+    (e: 'open-links', links: RecordLink[]): void;
 }>();
+
+const getLinks = (item: unknown): RecordLink[] => (props.linkable ? (asOccupiedItem(item)?.links ?? []) : []);
+
+const openLinks = (item: unknown) => {
+    const links = getLinks(item);
+    if (links.length) emit('open-links', links);
+};
 
 const {
     getOccupiedItem,

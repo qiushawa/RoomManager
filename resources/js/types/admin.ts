@@ -195,7 +195,6 @@ export type MailTemplateField = keyof MailTemplate;
 /** 三封郵件共用的格式 */
 export interface MailFormatSetting {
     date_format: string;
-    show_schedule_detail: boolean;
 }
 
 /** 編輯郵件用的輔助資料：預設內容（還原用）、可用代碼、日期格式 */

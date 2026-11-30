@@ -15,6 +15,14 @@ class ManualLongTermConflictServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // 測試資料是 2026 年的日期；固定「今天」在這些日期之前（過去的日期不算衝突）
+        $this->travelTo('2026-01-01 09:00:00');
+    }
+
     public function test_analyze_conflicts_detects_schedule_and_short_term_conflicts_together(): void
     {
         $service = app(ManualLongTermConflictService::class);

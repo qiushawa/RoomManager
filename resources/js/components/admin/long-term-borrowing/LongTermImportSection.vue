@@ -15,7 +15,7 @@
 
         <!-- 匯入期間 -->
         <div
-            class="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[200px_200px_1fr] sm:items-end"
+            class="grid grid-cols-1 gap-3 px-4 py-4 sm:grid-cols-[200px_200px_auto_1fr] sm:items-end"
         >
             <div>
                 <label
@@ -57,10 +57,62 @@
                     class="admin-control admin-num w-full px-2"
                 />
             </div>
-            <p v-if="sourceTermLabel" class="pb-1.5 text-xs text-a-text-muted">
-                校方課表來源：<span class="text-a-text-body">{{
-                    sourceTermLabel
-                }}</span>
+            <!-- 要匯入的校方學年學期：預設依開始日推算，可手動改選（只用於查詢校方課表） -->
+            <fieldset
+                :disabled="
+                    previewLoading || importForm.processing || revokingImports
+                "
+            >
+                <legend
+                    class="mb-1.5 block text-xs font-medium text-a-text-muted"
+                >
+                    匯入學期
+                </legend>
+                <div class="flex items-center gap-1.5">
+                    <label for="import-school-year" class="sr-only">學年</label>
+                    <input
+                        id="import-school-year"
+                        v-model.number="importForm.school_year"
+                        type="number"
+                        min="1"
+                        max="999"
+                        placeholder="114"
+                        inputmode="numeric"
+                        class="admin-control admin-num w-16 px-2"
+                        @input="termTouched = true"
+                    />
+                    <span class="text-[13px] text-a-text-muted">學年</span>
+                    <label for="import-school-seme" class="sr-only">學期</label>
+                    <select
+                        id="import-school-seme"
+                        v-model.number="importForm.school_seme"
+                        class="admin-control pr-7 pl-2"
+                        @change="termTouched = true"
+                    >
+                        <option :value="1">上學期</option>
+                        <option :value="2">下學期</option>
+                    </select>
+                </div>
+            </fieldset>
+            <p class="pb-1.5 text-xs text-a-text-dim">
+                <template
+                    v-if="termTouched && suggestedTerm && !matchesSuggested"
+                >
+                    依開始日應為 {{ termLabel(suggestedTerm) }}，
+                    <button
+                        type="button"
+                        class="underline-offset-2 hover:text-a-text hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                        :disabled="
+                            previewLoading ||
+                            importForm.processing ||
+                            revokingImports
+                        "
+                        @click="resetTerm"
+                    >
+                        改回
+                    </button>
+                </template>
+                <template v-else>預設依開始日推算，可改選其他學期</template>
             </p>
         </div>
 
@@ -165,7 +217,17 @@
                 <h3 class="text-sm font-semibold text-a-text">匯入課表預覽</h3>
                 <p class="admin-num mt-0.5 text-xs text-a-text-muted">
                     共 {{ previewSchedules.length }} 筆 · 有效期間
-                    {{ importForm.start_date }} – {{ importForm.end_date }}
+                    {{ previewedParams?.start_date }} –
+                    {{ previewedParams?.end_date }}
+                    <template v-if="previewedParams?.school_year">
+                        · 匯入
+                        {{
+                            termLabel({
+                                year: previewedParams.school_year,
+                                seme: previewedParams.school_seme ?? 1,
+                            })
+                        }}
+                    </template>
                 </p>
                 <p
                     v-if="importErrorMessage"
@@ -264,27 +326,85 @@ const importForm = useForm({
     classroom_ids: [] as number[],
     start_date: '',
     end_date: '',
+    /** 要匯入的校方學年學期（只用於查詢校方課表，與系統的學期資料無關） */
+    school_year: null as number | null,
+    school_seme: 1 as 1 | 2,
 });
-/** 校方課表查詢用的學年／學期代碼（由開始日推算，只用於查詢校方系統，與系統的學期資料無關） */
-const importTerm = computed(() => {
-    if (!importForm.start_date) return null;
 
-    // 校方查詢參數以 8 月開始新學年，2 月開始下學期。
+/** 依開始日推算的校方學年學期：8 月起為新學年上學期，2 月起為下學期 */
+const suggestedTerm = computed<{ year: number; seme: 1 | 2 } | null>(() => {
+    if (!importForm.start_date) return null;
     const [year, month] = importForm.start_date.split('-').map(Number);
-    const academicYear = year - 1911 - Number(month < 8);
-    const semester = month >= 8 || month === 1 ? 1 : 2;
-    return `${academicYear}-${semester}`;
+    return {
+        year: year - 1911 - Number(month < 8),
+        seme: month >= 8 || month === 1 ? 1 : 2,
+    };
 });
+
+/** 使用者是否手動改過學年學期（改過就不再跟著開始日自動帶入） */
+const termTouched = ref(false);
+const matchesSuggested = computed(
+    () =>
+        suggestedTerm.value !== null &&
+        importForm.school_year === suggestedTerm.value.year &&
+        importForm.school_seme === suggestedTerm.value.seme,
+);
+const termLabel = (term: { year: number; seme: 1 | 2 }) =>
+    `${term.year} 學年${term.seme === 1 ? '上學期' : '下學期'}`;
+const resetTerm = () => {
+    termTouched.value = false;
+    if (suggestedTerm.value) {
+        importForm.school_year = suggestedTerm.value.year;
+        importForm.school_seme = suggestedTerm.value.seme;
+    }
+};
+watch(suggestedTerm, (term) => {
+    if (term && !termTouched.value) {
+        importForm.school_year = term.year;
+        importForm.school_seme = term.seme;
+    }
+});
+
+/** 送出用：有填學年才指定，否則由後端依開始日推算 */
+const schoolTermPayload = () =>
+    importForm.school_year
+        ? {
+              school_year: importForm.school_year,
+              school_seme: importForm.school_seme,
+          }
+        : {};
+
+interface ImportParams {
+    classroom_ids: number[];
+    start_date: string;
+    end_date: string;
+    school_year?: number;
+    school_seme?: 1 | 2;
+}
+
+/** 目前表單的匯入參數（教室、期間、學期） */
+const currentImportParams = (): ImportParams => ({
+    classroom_ids: selectedClassroomIds.value
+        .map((id) => Number(id))
+        .sort((a, b) => a - b),
+    start_date: importForm.start_date,
+    end_date: importForm.end_date,
+    ...schoolTermPayload(),
+});
+
+const paramsKey = (params: ImportParams) => JSON.stringify(params);
+
+/**
+ * 預覽時使用的參數。確認匯入一律送出這組參數，
+ * 確保實際匯入的就是畫面上預覽的課表（不會因預覽期間改了學期而送出另一個學期）。
+ */
+const previewedParams = ref<ImportParams | null>(null);
+let previewSeq = 0;
 const importRangeLabel = computed(() =>
     importForm.start_date
         ? `${importForm.start_date} – ${importForm.end_date || importForm.start_date} 期間`
         : '尚未結束',
 );
-const sourceTermLabel = computed(() => {
-    if (!importTerm.value) return '';
-    const [year, semester] = importTerm.value.split('-');
-    return `${year} 學年 ${semester === '1' ? '上學期' : '下學期'}`;
-});
 /** 「已匯入」：與目前填寫的課表期間重疊（未填期間時：尚未結束的匯入課表） */
 const importRange = computed(() => {
     const today = new Date().toLocaleDateString('sv-SE');
@@ -341,14 +461,18 @@ watch(
         selectedClassroomIds,
         () => importForm.start_date,
         () => importForm.end_date,
+        () => importForm.school_year,
+        () => importForm.school_seme,
     ],
     () => {
         previewSchedules.value = [];
+        previewedParams.value = null;
         previewError.value = '';
         importErrorMessage.value = '';
         isAwaitingImportConfirmation.value = false;
         importPreviewModalOpen.value = false;
     },
+    { deep: true },
 );
 
 function toggleClassroomSelection(room: ClassroomOption) {
@@ -401,26 +525,25 @@ async function previewImport() {
     }
     previewLoading.value = true;
     previewSchedules.value = [];
+    previewedParams.value = null;
     isAwaitingImportConfirmation.value = false;
+    const seq = ++previewSeq;
+    const params = currentImportParams();
     try {
-        const payloadIds = selectedClassroomIds.value.map((id) => Number(id));
-        const { start_date, end_date } = importForm;
         const response = await window.axios.post(
             withBase('/admin/long-term-borrowing/preview'),
-            {
-                classroom_ids: payloadIds,
-                start_date,
-                end_date,
-            },
+            params,
         );
+        // 回應抵達前條件已改變（教室、期間或學期）或已有較新的預覽：捨棄這份結果
         if (
-            payloadIds.length !== selectedClassroomIds.value.length ||
-            !payloadIds.every((id) => selectedClassroomSet.value.has(id))
+            seq !== previewSeq ||
+            paramsKey(params) !== paramsKey(currentImportParams())
         )
             return;
         const schedules = (response?.data?.schedules ??
             []) as PreviewSchedule[];
         previewSchedules.value = schedules;
+        previewedParams.value = params;
         if (schedules.length === 0) {
             previewError.value = '預覽成功，但未取得可匯入課表。';
             return;
@@ -428,6 +551,7 @@ async function previewImport() {
         isAwaitingImportConfirmation.value = true;
         importPreviewModalOpen.value = true;
     } catch (error: any) {
+        if (seq !== previewSeq) return;
         const backendMessage =
             error?.response?.data?.errors?.import?.[0] ||
             error?.response?.data?.errors?.start_date?.[0] ||
@@ -437,7 +561,7 @@ async function previewImport() {
         previewError.value =
             backendMessage || '預覽失敗，請確認匯入服務與參數設定。';
     } finally {
-        previewLoading.value = false;
+        if (seq === previewSeq) previewLoading.value = false;
     }
 }
 
@@ -466,29 +590,36 @@ function submitImport() {
         importErrorMessage.value = '請至少選擇一間教室。';
         return;
     }
-    if (previewSchedules.value.length === 0) {
+    const params = previewedParams.value;
+    // 預覽後條件有變（理論上會清空預覽，這裡再保險一次）：要求重新預覽
+    if (
+        previewSchedules.value.length === 0 ||
+        !params ||
+        paramsKey(params) !== paramsKey(currentImportParams())
+    ) {
         importErrorMessage.value = '請先完成課表預覽，再進行匯入。';
+        importPreviewModalOpen.value = false;
         return;
     }
-    importForm.classroom_ids = selectedClassroomIds.value.map((id) =>
-        Number(id),
-    );
-    importForm.post(withBase('/admin/long-term-borrowing/import'), {
-        preserveScroll: true,
-        onSuccess: () => {
-            selectedClassroomIds.value = [];
-            previewSchedules.value = [];
-            previewError.value = '';
-            isAwaitingImportConfirmation.value = false;
-            importPreviewModalOpen.value = false;
-        },
-        onError: (errors) => {
-            importErrorMessage.value =
-                Object.values(errors)[0] ||
-                '匯入失敗，請確認匯入服務與參數設定。';
-            importPreviewModalOpen.value = true;
-        },
-    });
+    importForm.classroom_ids = params.classroom_ids;
+    importForm
+        .transform(() => ({ ...params }))
+        .post(withBase('/admin/long-term-borrowing/import'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                selectedClassroomIds.value = [];
+                previewSchedules.value = [];
+                previewError.value = '';
+                isAwaitingImportConfirmation.value = false;
+                importPreviewModalOpen.value = false;
+            },
+            onError: (errors) => {
+                importErrorMessage.value =
+                    Object.values(errors)[0] ||
+                    '匯入失敗，請確認匯入服務與參數設定。';
+                importPreviewModalOpen.value = true;
+            },
+        });
 }
 
 async function revokeSelectedImports() {
@@ -501,7 +632,7 @@ async function revokeSelectedImports() {
     const roomCodes = targetRooms.map((room) => room.code).join('、');
     if (
         !confirm(
-            `確定要撤回以下教室的課表匯入嗎？\n${roomCodes}\n此操作將刪除這些教室在 ${importRangeLabel.value} 的匯入課表。`,
+            `確定要撤回以下教室的課表匯入嗎？\n${roomCodes}\n此操作將撤回這些教室在 ${importRangeLabel.value} 的匯入課表（已開始的課程保留今天以前的節次為紀錄，已結束的不受影響）。`,
         )
     ) {
         return;

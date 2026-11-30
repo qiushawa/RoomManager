@@ -61,19 +61,15 @@ class BookingSubmitted extends Mailable
 
     public function content(): Content
     {
-        return new Content(
-            markdown: 'emails.booking.submitted',
-            with: [
-                'booking' => $this->booking,
-                'timeSlots' => $this->timeSlots,
-                'dateSummary' => $this->dateSummary,
-                'dateSchedules' => $this->dateSchedules,
-                'totalSlotCount' => $this->totalSlotCount,
-                'cancelUrl' => $this->cancelUrl,
-                'tpl' => $this->tpl,
-                'mailFormat' => $this->mailFormat,
-            ],
-        );
+        // 文字與日期格式依「系統設定 → 系統郵件」
+        return $this->mailContent('emails.booking-submitted', [
+            'booking' => $this->booking,
+            'timeSlots' => $this->timeSlots,
+            'dateSummary' => $this->dateSummary,
+            'dateSchedules' => $this->dateSchedules,
+            'totalSlotCount' => $this->totalSlotCount,
+            'cancelUrl' => $this->cancelUrl,
+        ]);
     }
 
     public function attachments(): array

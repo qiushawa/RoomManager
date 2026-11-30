@@ -8,7 +8,10 @@ use App\Models\Borrower;
 use App\Models\Classroom;
 use App\Models\Semester;
 use App\Services\SystemSettings;
+use App\Support\FilterInput;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
@@ -22,8 +25,9 @@ class AdminBlacklistController extends Controller
             'blacklistDetails.reason:id,reason',
         ]);
 
-        if ($request->filled('search')) {
-            $search = trim((string) $request->input('search'));
+        // 只接受純量值：網址被改成陣列時視為未填（避免 HTTP 500）
+        $search = FilterInput::string($request, 'search');
+        if ($search !== '') {
             $query->whereHas('borrower', function ($q) use ($search) {
                 $q->where('identity_code', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -59,7 +63,7 @@ class AdminBlacklistController extends Controller
             'defaultBannedUntil' => $this->resolveDefaultBlacklistEndDate(),
             'defaultBannedUntilHint' => $this->defaultBlacklistHint(),
             'storeBlacklistUrl' => route('admin.users.blacklist.store'),
-            'filters' => $request->only(['search']),
+            'filters' => FilterInput::only($request, ['search']),
         ]);
     }
 
@@ -70,7 +74,10 @@ class AdminBlacklistController extends Controller
             'classroom_id' => ['nullable', 'integer', 'exists:classrooms,id'],
             'reason_ids' => ['required', 'array', 'min:1'],
             'reason_ids.*' => ['integer', 'distinct', 'exists:blacklist_reasons,id'],
-            'banned_until' => ['nullable', 'date'],
+            // 只接受日期（Y-m-d）；停權至當天結束
+            'banned_until' => ['nullable', 'date_format:Y-m-d'],
+        ], [
+            'banned_until.date_format' => '停權日期格式須為 YYYY-MM-DD。',
         ]);
 
         $borrower = Borrower::query()
@@ -85,19 +92,52 @@ class AdminBlacklistController extends Controller
 
         $classroomId = isset($validated['classroom_id']) ? (int) $validated['classroom_id'] : null;
 
-        DB::transaction(function () use ($borrower, $bannedUntilDate, $reasonIds, $classroomId): void {
-            $blacklist = Blacklist::create([
-                'borrower_id' => $borrower->id,
-                'classroom_id' => $classroomId,
-                'banned_until' => $bannedUntilDate . ' 23:59:59',
-            ]);
+        $bannedUntil = Carbon::parse($bannedUntilDate)->endOfDay();
 
-            $blacklist->blacklistDetails()->createMany(
-                $reasonIds->map(fn ($reasonId) => ['reason_id' => $reasonId])->all()
-            );
+        // 同一借用人序列化處理，重複送出相同內容（連點、重送）只留一筆
+        $created = Cache::lock("admin:blacklist:{$borrower->id}", 10)->block(5, function () use ($borrower, $bannedUntil, $reasonIds, $classroomId): bool {
+            if ($this->hasIdenticalBlacklist($borrower->id, $classroomId, $bannedUntil, $reasonIds->all())) {
+                return false;
+            }
+
+            DB::transaction(function () use ($borrower, $bannedUntil, $reasonIds, $classroomId): void {
+                $blacklist = Blacklist::create([
+                    'borrower_id' => $borrower->id,
+                    'classroom_id' => $classroomId,
+                    'banned_until' => $bannedUntil,
+                ]);
+
+                $blacklist->blacklistDetails()->createMany(
+                    $reasonIds->map(fn ($reasonId) => ['reason_id' => $reasonId])->all()
+                );
+            });
+
+            return true;
         });
 
-        return back()->with('success', '黑名單已新增。');
+        return back()->with('success', $created ? '黑名單已新增。' : '已有相同的黑名單紀錄，未重複新增。');
+    }
+
+    /**
+     * 是否已有完全相同（借用人、教室、停權日、原因）的黑名單。
+     *
+     * @param  array<int, int>  $reasonIds
+     */
+    private function hasIdenticalBlacklist(int $borrowerId, ?int $classroomId, Carbon $bannedUntil, array $reasonIds): bool
+    {
+        sort($reasonIds);
+
+        return Blacklist::query()
+            ->with('blacklistDetails')
+            ->where('borrower_id', $borrowerId)
+            ->where('classroom_id', $classroomId)
+            ->whereDate('banned_until', $bannedUntil->toDateString())
+            ->get()
+            ->contains(function (Blacklist $blacklist) use ($reasonIds) {
+                $existing = $blacklist->blacklistDetails->pluck('reason_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+
+                return $existing === $reasonIds;
+            });
     }
 
     private function defaultBlacklistHint(): string

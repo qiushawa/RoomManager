@@ -6,7 +6,9 @@ use App\Models\Semester;
 use App\Services\Mail\MailPreview;
 use App\Services\Mail\MailTemplates;
 use App\Services\SystemSettings;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
@@ -58,25 +60,32 @@ class AdminSettingsController extends Controller
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
         ]);
 
-        $existsSameTerm = Semester::query()
-            ->where('academic_year', $validated['academic_year'])
-            ->where('semester', $validated['semester'])
-            ->exists();
+        // 檢查與寫入需序列化：同時新增日期重疊的學期時，後到的請求要能看到前一筆
+        $errors = Cache::lock('admin:semesters:write', 10)->block(5, function () use ($validated): array {
+            $existsSameTerm = Semester::query()
+                ->where('academic_year', $validated['academic_year'])
+                ->where('semester', $validated['semester'])
+                ->exists();
+            if ($existsSameTerm) {
+                return ['semester' => '相同學年與學期已存在。'];
+            }
 
-        if ($existsSameTerm) {
-            return back()->withErrors([
-                'semester' => '相同學年與學期已存在。',
-            ]);
+            if (Semester::overlapping($validated['start_date'], $validated['end_date'])->isNotEmpty()) {
+                return ['start_date' => '日期區間與既有學期重疊，請調整起訖日期。'];
+            }
+
+            try {
+                Semester::create($validated);
+            } catch (UniqueConstraintViolationException) {
+                return ['semester' => '相同學年與學期已存在。'];
+            }
+
+            return [];
+        });
+
+        if ($errors) {
+            return back()->withErrors($errors);
         }
-
-        $overlapping = Semester::overlapping($validated['start_date'], $validated['end_date']);
-        if ($overlapping->isNotEmpty()) {
-            return back()->withErrors([
-                'start_date' => '日期區間與既有學期重疊，請調整起訖日期。',
-            ]);
-        }
-
-        Semester::create($validated);
 
         return back()->with('success', '學期資料已新增。');
     }
@@ -111,7 +120,6 @@ class AdminSettingsController extends Controller
             // 系統郵件（內容與格式）
             ...$this->mailRules('mail_templates.'),
             'mail_format.date_format' => ['required', 'string', 'in:'.implode(',', array_keys(MailTemplates::DATE_FORMATS))],
-            'mail_format.show_schedule_detail' => ['required', 'boolean'],
         ], [
             'mail_templates.*.subject.required' => '請填寫郵件主旨。',
             'mail_templates.*.heading.required' => '請填寫郵件標題。',
@@ -158,7 +166,6 @@ class AdminSettingsController extends Controller
             'type' => ['required', 'string', 'in:'.implode(',', MailTemplates::TYPES)],
             ...$this->mailRules('template.', false),
             'format.date_format' => ['nullable', 'string', 'in:'.implode(',', array_keys(MailTemplates::DATE_FORMATS))],
-            'format.show_schedule_detail' => ['nullable', 'boolean'],
         ]);
 
         return response()->json($preview->render(
