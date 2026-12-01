@@ -7,7 +7,7 @@
             role="tab"
             :aria-selected="modelValue === tab.value"
             :class="[
-                'h-7 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors',
+                'h-7 rounded-[4px] px-2.5 text-[0.8125rem] font-medium transition-colors',
                 modelValue === tab.value
                     ? 'bg-a-surface-active text-a-text'
                     : 'text-a-text-muted hover:bg-a-surface-hover hover:text-a-text-body',

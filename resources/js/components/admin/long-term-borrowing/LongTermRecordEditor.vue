@@ -34,7 +34,7 @@
         <form @submit.prevent="submit">
             <div
                 v-if="result && !result.ok"
-                class="border-b px-4 py-2 text-[13px]"
+                class="border-b px-4 py-2 text-[0.8125rem]"
                 :class="
                     TONE_CLASSES[
                         result.conflicts?.length ? 'warning' : 'danger'

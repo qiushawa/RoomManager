@@ -19,6 +19,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::get('/settings', [AdminSettingsController::class, 'settings'])->name('settings');
         Route::post('/settings/semesters', [AdminSettingsController::class, 'storeSemester'])->name('settings.semesters.store');
+        Route::put('/settings/semesters/{semester}', [AdminSettingsController::class, 'updateSemester'])->name('settings.semesters.update');
         Route::put('/settings', [AdminSettingsController::class, 'update'])->name('settings.update');
         Route::post('/settings/mail-preview', [AdminSettingsController::class, 'previewMail'])->name('settings.mailPreview');
 

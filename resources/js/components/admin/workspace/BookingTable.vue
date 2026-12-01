@@ -1,6 +1,6 @@
 <template>
     <div class="overflow-x-auto">
-        <table class="w-full text-[13px]">
+        <table class="w-full text-[0.8125rem]">
             <thead>
                 <tr class="border-b border-a-border">
                     <th v-if="selectable" scope="col" class="h-8 w-9 pl-3">
@@ -8,7 +8,7 @@
                             type="checkbox"
                             class="h-3.5 w-3.5 align-middle accent-a-accent"
                             :checked="allSelected"
-                            aria-label="全選可核准的申請"
+                            aria-label="全選可通過的申請"
                             @change="emit('toggle-select-all')"
                         />
                     </th>
@@ -181,7 +181,7 @@
                                         :disabled="processingId !== null"
                                         @click="emit('reject', booking)"
                                     >
-                                        駁回
+                                        不通過
                                     </button>
                                     <button
                                         v-if="booking.conflicts.length === 0"
@@ -195,9 +195,9 @@
                                             class="h-3.5 w-3.5 animate-spin"
                                             aria-hidden="true"
                                         />
-                                        <span v-else>核准</span>
+                                        <span v-else>通過</span>
                                     </button>
-                                    <!-- 有衝突的申請不允許單鍵核准，需在視窗中確認衝突後再處理 -->
+                                    <!-- 有衝突的申請不允許單鍵通過，需在視窗中確認衝突後再處理 -->
                                     <button
                                         v-else
                                         type="button"

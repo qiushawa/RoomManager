@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
  * 找出短期借用申請與其他佔用來源（其他借用、課表/長期借用、假日）的時段衝突。
  *
  * 由於 booking_slot_locks 有唯一鍵，兩筆 pending/approved 借用本身不會重疊；
- * 但「已駁回 / 已取消」的申請若要重新核准，仍可能撞上其他借用的鎖，
+ * 但「不通過 / 已取消」的申請若要重新改為通過，仍可能撞上其他借用的鎖，
  * 而課表與假日則可能在申請送出後才被匯入，因此三種來源都要比對。
  */
 class BookingConflictService

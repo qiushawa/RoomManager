@@ -76,7 +76,7 @@ export const rejectBooking = (
         callbacks,
     );
 
-/** 批次核准多筆待審核申請（承接舊版「自動審核」） */
+/** 批次通過多筆待審核申請（承接舊版「自動審核」） */
 export function batchApproveBookings(
     bookingIds: number[],
     callbacks: RequestCallbacks = {},

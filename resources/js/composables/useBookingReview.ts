@@ -6,7 +6,7 @@ import {
 import { ref } from 'vue';
 
 /**
- * 審核動作（核准 / 駁回）與處理中狀態。
+ * 審核動作（通過 / 不通過）與處理中狀態。
  * 以 bookingId 記錄處理中的列，讓表格與抽屜都能顯示對應的 loading 狀態並防止重複送出。
  */
 export function useBookingReview() {

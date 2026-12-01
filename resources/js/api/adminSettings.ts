@@ -9,6 +9,7 @@ export const SETTINGS_ENDPOINTS = {
     /** 一次儲存所有系統設定 */
     update: () => withBase('/admin/settings'),
     semesters: () => withBase('/admin/settings/semesters'),
+    semester: (id: number) => withBase(`/admin/settings/semesters/${id}`),
     mailPreview: () => withBase('/admin/settings/mail-preview'),
 } as const;
 

@@ -41,6 +41,56 @@ class AdminManagementFlowTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_update_semester_without_clashing_with_itself(): void
+    {
+        $this->actingAs($this->createAdmin(), 'admin');
+        $first = Semester::query()->create([
+            'academic_year' => 115, 'semester' => 1,
+            'start_date' => '2026-08-01', 'end_date' => '2027-01-31',
+        ]);
+        Semester::query()->create([
+            'academic_year' => 115, 'semester' => 2,
+            'start_date' => '2027-02-01', 'end_date' => '2027-07-31',
+        ]);
+
+        // 只改自己的日期：不算與自己重疊或重複
+        $this->put(route('admin.settings.semesters.update', $first), [
+            'academic_year' => 115, 'semester' => 1,
+            'start_date' => '2026-09-01', 'end_date' => '2027-01-20',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('2026-09-01', $first->refresh()->start_date->toDateString());
+        $this->assertSame('2027-01-20', $first->end_date->toDateString());
+
+        // 與其他學期重疊、或改成已存在的學年學期：拒絕且不修改
+        $this->put(route('admin.settings.semesters.update', $first), [
+            'academic_year' => 115, 'semester' => 1,
+            'start_date' => '2026-09-01', 'end_date' => '2027-02-10',
+        ])->assertSessionHasErrors('start_date');
+        $this->put(route('admin.settings.semesters.update', $first), [
+            'academic_year' => 115, 'semester' => 2,
+            'start_date' => '2026-09-01', 'end_date' => '2027-01-20',
+        ])->assertSessionHasErrors('semester');
+        $this->assertSame(1, (int) $first->refresh()->semester);
+        $this->assertSame('2027-01-20', $first->end_date->toDateString());
+    }
+
+    public function test_long_term_page_lists_existing_semesters_for_import_prompt(): void
+    {
+        $this->actingAs($this->createAdmin(), 'admin');
+        Semester::query()->create([
+            'academic_year' => 115, 'semester' => 1,
+            'start_date' => '2026-08-01', 'end_date' => '2027-01-31',
+        ]);
+
+        $this->get(route('admin.longTermBorrowing'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('semesters', 1)
+                ->where('semesters.0.academic_year', 115)
+                ->where('semesters.0.semester', 1)
+                ->where('semesters.0.start_date', '2026-08-01'));
+    }
+
     public function test_course_import_uses_entered_dates_and_preserves_manual_bookings(): void
     {
         // 匯入期間尚未開始，撤回時整筆刪除

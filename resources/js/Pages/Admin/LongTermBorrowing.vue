@@ -16,7 +16,7 @@
 
             <p
                 v-if="$page.props.flash?.success"
-                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[13px]"
+                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[0.8125rem]"
                 :class="TONE_CLASSES.success"
                 role="status"
             >
@@ -31,7 +31,7 @@
                 <form @submit.prevent="handleManualSubmit">
                     <div
                         v-if="manualForm.errors.periods || manualConflictError"
-                        class="flex items-start gap-2 border-b px-4 py-2 text-[13px]"
+                        class="flex items-start gap-2 border-b px-4 py-2 text-[0.8125rem]"
                         :class="
                             TONE_CLASSES[
                                 manualForm.errors.periods ? 'danger' : 'warning'
@@ -128,6 +128,7 @@
                 :building-options="buildingOptions"
                 :imported-course-ranges="importedCourseRanges"
                 :time-slots="timeSlots"
+                :semesters="semesters"
             />
 
             <!-- ── 借用紀錄（手動新增＋課表匯入） ── -->
@@ -168,6 +169,7 @@ import type {
     OccupiedData,
     Period,
     SelectedSlot,
+    SemesterTerm,
     SlotResolutionAction,
     TimeSlotOption,
     WeekDate,
@@ -185,6 +187,8 @@ const props = defineProps<{
     /** 目前（或即將開始）的匯入課表最晚結束日，供「帶入至課表結束日」使用；與學期無關 */
     teachingEndDate: string | null;
     importedCourseRanges: ImportedCourseRange[];
+    /** 已建立的學期（匯入的學期尚未建立時提示新增） */
+    semesters: SemesterTerm[];
 }>();
 
 // ── 常數 ──────────────────────────────────────────────
@@ -768,17 +772,17 @@ async function applyConflictAction(action: SlotResolutionAction) {
 
         const actionLabel =
             action === 'reject_and_override'
-                ? '直接覆蓋並拒絕'
+                ? '直接覆蓋並設為不通過'
                 : '該節讓給長期借用';
         const firstConfirm = window.confirm(
-            `【高風險操作】你選擇「${actionLabel}」。此動作會駁回整筆短期借用申請（同申請內其他日期/節次也會失效），是否繼續？`,
+            `【高風險操作】你選擇「${actionLabel}」。此動作會將整筆短期借用申請設為不通過（同申請內其他日期/節次也會失效），是否繼續？`,
         );
         if (!firstConfirm) {
             return;
         }
 
         const secondConfirm = window.confirm(
-            '請再次確認：本次駁回無法自動復原，必須由借用人重新提出申請。確定要執行嗎？',
+            '請再次確認：本次「不通過」無法自動復原，必須由借用人重新提出申請。確定要執行嗎？',
         );
         if (!secondConfirm) {
             return;

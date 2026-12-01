@@ -1,7 +1,7 @@
 <template>
     <div class="admin-panel overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-[13px]">
+            <table class="w-full text-[0.8125rem]">
                 <thead>
                     <tr class="border-b border-a-border">
                         <th

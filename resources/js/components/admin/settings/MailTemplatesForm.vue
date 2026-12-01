@@ -57,7 +57,7 @@
             >
                 <label
                     :for="fieldId(field)"
-                    class="pt-1.5 text-[13px] text-a-text-2"
+                    class="pt-1.5 text-[0.8125rem] text-a-text-2"
                     >{{ MAIL_FIELD_CONFIG[field].label }}</label
                 >
                 <div class="min-w-0">
@@ -98,7 +98,7 @@
             </template>
 
             <!-- 代碼：點一下插入到游標所在的欄位 -->
-            <span class="pt-1 text-[13px] text-a-text-2">插入</span>
+            <span class="pt-1 text-[0.8125rem] text-a-text-2">插入</span>
             <div class="flex flex-wrap items-center gap-1">
                 <button
                     v-for="item in availablePlaceholders"
@@ -116,7 +116,7 @@
 
         <!-- 共用格式 -->
         <div
-            class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-a-divider pt-3 text-[13px] text-a-text-2"
+            class="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-a-divider pt-3 text-[0.8125rem] text-a-text-2"
         >
             <span class="text-xs font-medium text-a-text-muted"
                 >三封共用格式</span

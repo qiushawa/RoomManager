@@ -56,8 +56,8 @@ export const BOOKING_STATUS_CONFIG: Record<
     BookingStatusMeta
 > = {
     pending: { label: '待審核', code: 0, tone: 'warning' },
-    approved: { label: '已核准', code: 1, tone: 'success' },
-    rejected: { label: '已駁回', code: 2, tone: 'danger' },
+    approved: { label: '已通過', code: 1, tone: 'success' },
+    rejected: { label: '不通過', code: 2, tone: 'danger' },
     cancelled: { label: '已取消', code: 3, tone: 'neutral' },
 };
 
@@ -170,10 +170,10 @@ export const BOOKING_TABLE_COLUMNS: AdminDataTableHeader[] = [
     { label: '審核結果', align: 'right' },
 ];
 
-/** 駁回原因上限（需與後端驗證一致） */
+/** 不通過原因上限（需與後端驗證一致） */
 export const REJECTION_REASON_MAX_LENGTH = 500;
 
-/** 常用駁回原因，點選後帶入輸入框 */
+/** 常用不通過原因，點選後帶入輸入框 */
 export const REJECTION_REASON_PRESETS = [
     '時段已有其他安排',
     '申請資料不完整',

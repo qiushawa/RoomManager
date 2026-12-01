@@ -20,7 +20,7 @@
         role="alertdialog"
         :aria-label="`確認${label}`"
     >
-        <p class="text-[13px] text-a-text-body">{{ confirmText }}</p>
+        <p class="text-[0.8125rem] text-a-text-body">{{ confirmText }}</p>
         <div class="flex items-center justify-end gap-2">
             <button
                 type="button"

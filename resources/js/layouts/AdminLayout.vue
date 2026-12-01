@@ -1,5 +1,5 @@
 <template>
-    <div :data-admin-theme="theme" class="flex h-screen overflow-hidden bg-a-bg font-sans text-a-text-body">
+    <div :data-admin-theme="theme" data-admin-scale class="flex h-screen overflow-hidden bg-a-bg font-sans text-a-text-body">
         <!-- 側邊欄：固定深色底＋背景圖（不隨淺色／深色主題切換），文字一律使用淺色 -->
         <aside class="relative flex w-56 shrink-0 flex-col overflow-hidden border-r border-slate-900 bg-slate-900 text-slate-300">
             <div
@@ -20,7 +20,7 @@
                     :href="withBase(item.href)"
                     :aria-current="isActive(item.href) ? 'page' : undefined"
                     :class="[
-                        'flex h-8 items-center gap-2.5 rounded-[4px] px-2.5 text-[13px] transition-colors',
+                        'flex h-8 items-center gap-2.5 rounded-[4px] px-2.5 text-[0.8125rem] transition-colors',
                         isActive(item.href)
                             ? 'bg-white/15 font-medium text-white'
                             : 'text-slate-300 hover:bg-white/10 hover:text-white',
@@ -43,7 +43,7 @@
                     method="post"
                     as="button"
                     type="button"
-                    class="flex h-8 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-[13px] text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                    class="flex h-8 w-full items-center gap-2.5 rounded-[4px] px-2.5 text-[0.8125rem] text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
                 >
                     <LogOut class="h-4 w-4" aria-hidden="true" />
                     登出
@@ -88,11 +88,11 @@
                             class="absolute right-0 top-full z-50 mt-1 w-80 overflow-hidden rounded-[6px] border border-a-border bg-a-surface"
                         >
                             <div class="flex h-9 items-center justify-between border-b border-a-border px-3">
-                                <span class="text-[13px] font-medium text-a-text">待審核申請</span>
+                                <span class="text-[0.8125rem] font-medium text-a-text">待審核申請</span>
                                 <span class="admin-num text-xs text-a-text-muted">{{ notifCount }} 筆</span>
                             </div>
                             <div class="max-h-80 overflow-y-auto">
-                                <p v-if="notifItems.length === 0" class="px-3 py-8 text-center text-[13px] text-a-text-dim">
+                                <p v-if="notifItems.length === 0" class="px-3 py-8 text-center text-[0.8125rem] text-a-text-dim">
                                     目前沒有待審核的申請
                                 </p>
                                 <Link
@@ -102,7 +102,7 @@
                                     class="block border-b border-a-divider px-3 py-2 last:border-b-0 hover:bg-a-surface-hover"
                                     @click="showNotif = false"
                                 >
-                                    <p class="truncate text-[13px] text-a-text-body">
+                                    <p class="truncate text-[0.8125rem] text-a-text-body">
                                         <span class="font-medium text-a-text">{{ item.borrower_name }}</span>
                                         申請
                                         <span class="admin-num font-medium text-a-text">{{ item.classroom_code }}</span>

@@ -19,7 +19,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 /**
- * 舊版管理後台功能在新版的對應：數據統計、黑名單教室、批次核准、申請單查詢條件。
+ * 舊版管理後台功能在新版的對應：數據統計、黑名單教室、批次通過、申請單查詢條件。
  */
 class AdminLegacyParityTest extends TestCase
 {

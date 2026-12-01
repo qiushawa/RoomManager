@@ -42,7 +42,7 @@
                         內容
                     </h3>
                     <dl
-                        class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[13px]"
+                        class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[0.8125rem]"
                     >
                         <dt class="text-a-text-dim">類型</dt>
                         <dd>
@@ -80,7 +80,7 @@
                         紀錄
                     </h3>
                     <dl
-                        class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[13px]"
+                        class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[0.8125rem]"
                     >
                         <dt class="text-a-text-dim">狀態</dt>
                         <dd>
@@ -161,14 +161,17 @@
 
 <script setup lang="ts">
 import AdminModal from '@/components/admin/ui/AdminModal.vue';
-import DetailSlotList, {
-    type DetailSlotItem,
-} from '@/components/admin/ui/DetailSlotList.vue';
+import DetailSlotList from '@/components/ui/DetailSlotList.vue';
 import {
     LONG_TERM_RECORD_STATUS_CONFIG,
     LONG_TERM_SCHEDULE_TYPE_LABELS,
 } from '@/constants/longTermRecords';
-import type { LongTermRecord, RecordLink, TimeSlotOption } from '@/types';
+import type {
+    DetailSlotItem,
+    LongTermRecord,
+    RecordLink,
+    TimeSlotOption,
+} from '@/types';
 import { weekdayLabel } from '@/utils';
 import { formatDateRange } from '@/utils/bookingFormat';
 import { computed, useId } from 'vue';

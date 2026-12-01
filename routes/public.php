@@ -8,6 +8,7 @@ Route::get('/', function () {
 });
 
 Route::get('/Home', [HomeController::class, 'index'])->name('home.index');
+Route::get('/guide', [HomeController::class, 'guide'])->name('home.guide');
 Route::post('/bookings', [HomeController::class, 'store'])->name('home.store');
 Route::get('/bookings/{booking}/cancel', [HomeController::class, 'showCancelConfirmation'])
     ->middleware('signed')

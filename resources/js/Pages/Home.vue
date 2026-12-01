@@ -9,7 +9,7 @@
 
         <!-- 主內容區 -->
         <template #main>
-            <div v-if="viewMode === 'overview'" class="relative flex h-full flex-1 flex-col">
+            <div v-if="viewMode === 'overview' || !targetRoom" class="relative flex h-full flex-1 flex-col">
                 <header
                     class="z-10 flex h-[88px] shrink-0 items-center justify-between border-b border-gray-200 bg-white px-6 shadow-sm"
                 >
@@ -19,12 +19,6 @@
                              {{footerDateDisplay}} 教室使用總覽
                         </h2>
                     </div>
-                    <button
-                        @click="resetSelection"
-                        class="flex items-center gap-1 text-sm text-gray-400 transition-colors hover:text-red-500"
-                    >
-                        <span class="text-lg">×</span> 關閉
-                    </button>
                 </header>
 
                 <div class="flex flex-1 overflow-hidden">
@@ -60,8 +54,6 @@
                     @submit="submitForm"
                 />
             </div>
-
-            <WelcomeGuide v-else-if="!targetRoom" class="overflow-y-auto" />
 
             <div v-else class="relative flex h-full flex-1 flex-col">
                 <header
@@ -100,7 +92,7 @@
         <!-- 右側邊欄 -->
         <template #right-sidebar>
             <SelectionSummaryPanel v-if="viewMode === 'overview' || targetRoom" :room="targetRoom" :selected-slots="selectedSlots"
-                @next-step="nextStep" width="medium" />
+                :violations="ruleViolations" :periods="periods" @next-step="nextStep" width="medium" />
         </template>
 
         <!-- 額外元素 -->
@@ -114,7 +106,8 @@
 
             <!-- 申請表單彈出視窗 -->
             <BookingFormModal :show="showBookingFormModal" :target-room="targetRoom" :selected-slots="selectedSlots"
-                :form="applicantForm" @close="showBookingFormModal = false"
+                :form="applicantForm" :errors="fieldErrors" :form-error="formError" :processing="processing"
+                @close="showBookingFormModal = false" @clear-error="clearFieldError"
                 @update:form="Object.assign(applicantForm, $event)" @submit="submitForm" />
 
             <BookingFeedbackModal
@@ -163,14 +156,13 @@ import {
     ScheduleGrid,
     ScheduleToolbar,
     SelectionSummaryPanel,
-    WelcomeGuide,
 } from '@/components';
 
 // --- Props 定義 ---
 const props = defineProps<HomePageProps>();
 const page = usePage();
 const daysLookup = ['日', '一', '二', '三', '四', '五', '六'];
-const viewMode = ref<'overview' | 'room'>('room');
+const viewMode = ref<'overview' | 'room'>(props.filters.room_code ? 'room' : 'overview');
 
 // --- 狀態管理：教室選擇 ---
 const targetRoom = ref<Room | null>(
@@ -224,6 +216,8 @@ const selectedSlots = ref<SelectedSlot[]>([]);
 const bookingFlow = useBookingFlow({
     getTargetRoom: () => targetRoom.value,
     getSelectedSlots: () => selectedSlots.value,
+    getPeriods: () => props.periods,
+    getRules: () => props.bookingRules,
     onReset: () => {
         targetRoom.value = null;
         selectedSlots.value = [];
@@ -243,6 +237,11 @@ const {
     feedbackMessage,
     feedbackType,
     applicantForm,
+    fieldErrors,
+    formError,
+    processing,
+    ruleViolations,
+    clearFieldError,
     nextStep,
     closeFeedbackModal,
     openFeedbackModal,
@@ -327,9 +326,10 @@ const updateDate = (dateStr: string) => {
 };
 
 // --- 操作邏輯：重設選擇 ---
+// 關閉單一教室：回到教室總覽
 const resetSelection = () => {
     bookingFlow.resetFlow();
-    viewMode.value = 'room';
+    viewMode.value = 'overview';
     syncRoomCodeInUrl(null);
 };
 </script>

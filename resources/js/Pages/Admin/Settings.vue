@@ -4,7 +4,7 @@
         <div class="admin-page-container">
             <p
                 v-if="$page.props.flash?.error"
-                class="rounded-[6px] border px-3 py-2 text-[13px]"
+                class="rounded-[6px] border px-3 py-2 text-[0.8125rem]"
                 :class="TONE_CLASSES.danger"
                 role="alert"
             >
@@ -27,7 +27,7 @@
                         :aria-selected="activeTab === tab.value"
                         :aria-controls="`settings-panel-${tab.value}`"
                         :title="tab.description"
-                        class="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors"
+                        class="inline-flex h-7 items-center gap-1.5 rounded-[4px] px-2.5 text-[0.8125rem] font-medium transition-colors"
                         :class="
                             activeTab === tab.value
                                 ? 'bg-a-surface-active text-a-text'
@@ -38,7 +38,7 @@
                         {{ tab.label }}
                         <span
                             v-if="tabErrorCount(tab.value)"
-                            class="admin-num inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[11px]"
+                            class="admin-num inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[0.6875rem]"
                             :class="TONE_CLASSES.danger"
                             :aria-label="`${tabErrorCount(tab.value)} 個欄位需要修正`"
                             >{{ tabErrorCount(tab.value) }}</span

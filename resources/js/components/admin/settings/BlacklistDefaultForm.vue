@@ -4,7 +4,7 @@
         description="新增停權時停權日期的預設值，新增時仍可個別修改。"
     >
         <fieldset
-            class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-a-text-2"
+            class="flex flex-wrap items-center gap-x-5 gap-y-2 text-[0.8125rem] text-a-text-2"
         >
             <legend class="sr-only">預設停權方式</legend>
             <label class="inline-flex items-center gap-1.5">

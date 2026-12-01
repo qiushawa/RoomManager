@@ -24,13 +24,13 @@
                         <div class="px-5 pt-4 pb-3">
                             <h2
                                 :id="titleId"
-                                class="text-[15px] font-semibold text-a-text"
+                                class="text-[0.9375rem] font-semibold text-a-text"
                             >
                                 {{ request.title }}
                             </h2>
                             <div
                                 :id="bodyId"
-                                class="mt-2 space-y-2 text-[13px] text-a-text-2"
+                                class="mt-2 space-y-2 text-[0.8125rem] text-a-text-2"
                             >
                                 <dl
                                     v-if="request.details?.length"

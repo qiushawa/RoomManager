@@ -5,7 +5,7 @@
     >
         <!-- 每條規則一行：標籤｜數值＋單位｜效果說明 -->
         <div
-            class="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1.5 text-[13px] sm:grid-cols-[auto_auto_minmax(0,1fr)]"
+            class="grid grid-cols-[auto_auto] items-center gap-x-3 gap-y-1.5 text-[0.8125rem] sm:grid-cols-[auto_auto_minmax(0,1fr)]"
         >
             <template v-for="field in FIELDS" :key="field.key">
                 <label :for="`rule-${field.key}`" class="text-a-text-2">{{
@@ -53,7 +53,7 @@ const FIELDS: Array<{
     max: number;
 }> = [
     { key: 'min_advance_days', label: '最晚需提前', unit: '天申請', max: 365 },
-    { key: 'max_days', label: '單筆最多', unit: '天', max: 365 },
+    { key: 'max_days', label: '借用天數限制', unit: '天', max: 365 },
     { key: 'max_slots', label: '單筆最多', unit: '節', max: 500 },
 ];
 
@@ -73,7 +73,11 @@ const describe = (key: keyof BookingRulesSetting): string => {
             ? `今天只能申請 ${value} 天後（含）的日期`
             : '不限制，當天也可申請';
     if (key === 'max_days')
-        return value > 0 ? `一筆申請最多選 ${value} 個日期` : '不限制天數';
+        return value === 1
+            ? '一筆申請只能選同一天（不可跨日）'
+            : value > 0
+              ? `一筆申請最多選 ${value} 個日期`
+              : '不限制天數，可跨日申請';
     return value > 0 ? `所有日期合計最多 ${value} 節` : '不限制節數';
 };
 </script>

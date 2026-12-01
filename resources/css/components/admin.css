@@ -116,3 +116,11 @@
     font-variant-numeric: tabular-nums;
     font-feature-settings: 'tnum';
 }
+
+/*
+ * 後台整體放大：開啟後台頁面時把根字級從 16px 提高到 18px。
+ * 後台的字級、間距、按鈕與輸入框都以 rem 計算，會一起等比例放大；前台不受影響。
+ */
+:root:has([data-admin-scale]) {
+    font-size: 112.5%;
+}
