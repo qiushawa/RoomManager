@@ -1,7 +1,7 @@
 <template>
     <nav
         aria-label="待辦事項"
-        class="flex flex-wrap items-center gap-1 text-[13px]"
+        class="flex flex-wrap items-center gap-1 text-[0.8125rem]"
     >
         <button
             v-for="item in TODO_ITEMS"

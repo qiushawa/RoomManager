@@ -2,7 +2,7 @@
     資料列：左欄標籤、右欄內容，以細線分隔。
     $rows：[['標籤', '內容'], ...]；內容一律跳脫。
     $withSchedule（預設 true）：接著列出日期與節次（單日兩列；跨日每天一列並附合計）。
-    $afterRows：接在日期與節次之後的列（例如駁回原因）。
+    $afterRows：接在日期與節次之後的列（例如不通過原因）。
 --}}
 @php
     $period = fn (array $schedule) => \App\Support\PeriodLabel::list(array_column($schedule['slots'], 'name'));

@@ -4,7 +4,7 @@ export interface ConfirmRequest {
     title: string;
     /** 摘要欄位，例如申請人、教室、日期 */
     details?: Array<{ label: string; value: string }>;
-    /** 需特別注意的事項（以警示色顯示），例如有衝突仍要核准 */
+    /** 需特別注意的事項（以警示色顯示），例如有衝突仍要通過 */
     warning?: string;
     /** 補充說明，例如「將寄信通知申請人」 */
     message?: string;

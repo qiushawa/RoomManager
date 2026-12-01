@@ -36,17 +36,8 @@
 
 <script setup lang="ts">
 import { TONE_TEXT_CLASSES } from '@/constants/bookingWorkspace';
+import type { DetailSlotItem } from '@/types';
 import { toArabicPeriod } from '@/utils/period';
-
-export interface DetailSlotItem {
-    key: string | number;
-    label: string;
-    sublabel?: string;
-    /** 原始節次名稱（顯示時轉成阿拉伯數字） */
-    slots: string[];
-    /** 衝突的節次名稱，以警示色標示 */
-    conflicts?: Set<string>;
-}
 
 defineProps<{ items: DetailSlotItem[] }>();
 </script>

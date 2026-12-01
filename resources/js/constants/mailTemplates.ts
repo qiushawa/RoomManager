@@ -24,7 +24,7 @@ export const MAIL_TYPE_CONFIG: Record<
     booking_status: {
         label: '審核結果',
         recipient: '申請人',
-        trigger: '核准、駁回或取消時',
+        trigger: '通過、不通過或取消時',
         hasButton: false,
     },
     admin_submitted: {

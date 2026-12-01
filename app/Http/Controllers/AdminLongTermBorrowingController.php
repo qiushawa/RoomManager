@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\StoreManualLongTermBorrowingRequest;
 use App\Models\Booking;
 use App\Models\Classroom;
 use App\Models\CourseSchedule;
+use App\Models\Semester;
 use App\Models\TimeSlot;
 use App\Services\Admin\BookingRejectionService;
 use App\Services\Admin\LongTermCourseScheduleService;
@@ -81,6 +82,17 @@ class AdminLongTermBorrowingController extends Controller
             'timeSlots' => $timeSlots,
             'teachingEndDate' => $teachingEndDate,
             'importedCourseRanges' => $importedCourseRanges,
+            // 已建立的學期：匯入的學年學期尚未建立時，前端會先請使用者新增
+            'semesters' => Semester::query()
+                ->orderByDesc('start_date')
+                ->get(['academic_year', 'semester', 'start_date', 'end_date'])
+                ->map(fn (Semester $semester) => [
+                    'academic_year' => (int) $semester->academic_year,
+                    'semester' => (int) $semester->semester,
+                    'start_date' => $semester->start_date?->format('Y-m-d'),
+                    'end_date' => $semester->end_date?->format('Y-m-d'),
+                ])
+                ->values(),
         ]);
     }
 
@@ -327,15 +339,15 @@ class AdminLongTermBorrowingController extends Controller
             fn (): int => $this->bookingRejectionService->rejectBookingsByIds([$bookingId], $managerId, Booking::activeStatusEnums())
         );
 
-        // 申請不存在或已不是待審核／已核准（例如已被駁回、取消）時，沒有任何資料被更新
+        // 申請不存在或已不是待審核／已通過（例如已不通過、已取消）時，沒有任何資料被更新
         if ($rejected === 0) {
             return response()->json([
-                'message' => '找不到可駁回的短期借用（可能已被刪除或已處理），請重新整理後再試。',
+                'message' => '找不到可設為不通過的短期借用（可能已被刪除或已處理），請重新整理後再試。',
             ], 422);
         }
 
         return response()->json([
-            'message' => '衝突處理已執行，該短期借用已整筆駁回。',
+            'message' => '衝突處理已執行，該短期借用已整筆設為不通過。',
         ]);
     }
 
@@ -355,8 +367,8 @@ class AdminLongTermBorrowingController extends Controller
         $message = '長期借用記錄已新增，共 ' . $result['created_count'] . ' 筆。';
         if ($result['rejected_count'] > 0) {
             $message .= $result['has_slot_resolutions']
-                ? ' 已同步駁回 ' . $result['rejected_count'] . ' 筆短期借用申請。'
-                : ' 已覆蓋並拒絕 ' . $result['rejected_count'] . ' 筆未審核短期借用。';
+                ? ' 已同步將 ' . $result['rejected_count'] . ' 筆短期借用申請設為不通過。'
+                : ' 已覆蓋並將 ' . $result['rejected_count'] . ' 筆未審核短期借用設為不通過。';
         }
 
         return back()->with('success', $message);

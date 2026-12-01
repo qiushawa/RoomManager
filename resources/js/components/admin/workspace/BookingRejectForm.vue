@@ -2,7 +2,7 @@
     <form class="space-y-2" @submit.prevent="submit">
         <div class="flex items-baseline justify-between">
             <label :for="inputId" class="text-xs font-medium text-a-text-2"
-                >駁回原因</label
+                >不通過原因</label
             >
             <span class="admin-num text-xs text-a-text-dim"
                 >{{ reason.length }}/{{ REJECTION_REASON_MAX_LENGTH }}</span
@@ -67,7 +67,7 @@ import { LoaderCircle } from 'lucide-vue-next';
 import { onMounted, ref, useId } from 'vue';
 
 /**
- * 駁回表單：原因輸入狀態完全封裝在此元件內，
+ * 不通過表單：原因輸入狀態完全封裝在此元件內，
  * 父層只在送出時收到最終字串，不需管理草稿狀態。
  */
 withDefaults(
@@ -75,7 +75,7 @@ withDefaults(
         processing?: boolean;
         submitLabel?: string;
     }>(),
-    { processing: false, submitLabel: '確認駁回' },
+    { processing: false, submitLabel: '確認不通過' },
 );
 
 const emit = defineEmits<{

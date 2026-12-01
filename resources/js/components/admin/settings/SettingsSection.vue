@@ -8,7 +8,7 @@
         :aria-labelledby="titleId"
     >
         <div class="min-w-0">
-            <h2 :id="titleId" class="text-[13px] font-semibold text-a-text">
+            <h2 :id="titleId" class="text-[0.8125rem] font-semibold text-a-text">
                 {{ title }}
             </h2>
             <p

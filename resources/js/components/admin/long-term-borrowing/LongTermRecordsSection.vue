@@ -14,7 +14,7 @@
         <div class="flex flex-col gap-3">
             <p
                 v-if="notice.text"
-                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[13px]"
+                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[0.8125rem]"
                 :class="TONE_CLASSES[notice.ok ? 'success' : 'danger']"
                 role="status"
             >
@@ -89,7 +89,7 @@
                 </div>
 
                 <div class="overflow-x-auto">
-                    <table class="w-full text-[13px]">
+                    <table class="w-full text-[0.8125rem]">
                         <thead>
                             <tr class="border-b border-a-border">
                                 <th

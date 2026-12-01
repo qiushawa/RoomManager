@@ -34,3 +34,6 @@ export {
     inferBuildingCode,
     weekdayLabel,
 } from './longTermBorrowing';
+
+// 學期相關
+export { defaultSemesterRange, semesterLabel } from './semester';

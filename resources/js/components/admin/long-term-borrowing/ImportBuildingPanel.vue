@@ -42,13 +42,13 @@
                         class="admin-num block truncate text-xs font-medium text-a-text-body"
                         >{{ room.code }}</span
                     >
-                    <span class="block truncate text-[11px] text-a-text-dim">{{
+                    <span class="block truncate text-[0.6875rem] text-a-text-dim">{{
                         room.name
                     }}</span>
                 </span>
                 <span
                     v-if="room.has_imported"
-                    class="shrink-0 rounded-[4px] border px-1 text-[10px] leading-4"
+                    class="shrink-0 rounded-[4px] border px-1 text-[0.625rem] leading-4"
                     :class="TONE_CLASSES.neutral"
                 >
                     已匯入

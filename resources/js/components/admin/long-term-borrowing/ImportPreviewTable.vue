@@ -1,5 +1,5 @@
 <template>
-    <table v-if="groups.length > 0" class="w-full text-[13px]">
+    <table v-if="groups.length > 0" class="w-full text-[0.8125rem]">
         <thead class="sticky top-0 bg-a-surface">
             <tr class="border-b border-a-border text-xs text-a-text-muted">
                 <th scope="col" class="h-8 px-5 text-left font-medium">教室</th>
@@ -75,7 +75,7 @@
         </tbody>
     </table>
 
-    <p v-else class="px-5 py-10 text-center text-[13px] text-a-text-dim">
+    <p v-else class="px-5 py-10 text-center text-[0.8125rem] text-a-text-dim">
         請先選擇教室後點擊預覽。
     </p>
 </template>

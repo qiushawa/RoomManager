@@ -37,7 +37,7 @@
             </li>
         </ul>
 
-        <p v-if="emails.length === 0" class="text-[13px] text-a-text-dim">
+        <p v-if="emails.length === 0" class="text-[0.8125rem] text-a-text-dim">
             目前不寄送管理員通知
         </p>
         <p

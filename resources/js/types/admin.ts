@@ -129,11 +129,17 @@ export interface BlacklistListItem {
     reasons: string[];
 }
 
-export interface SemesterItem {
-    id: number;
-    display_name: string;
+/** 系統的學期資料（學年為民國年，1 = 上學期、2 = 下學期） */
+export interface SemesterTerm {
+    academic_year: number;
+    semester: 1 | 2;
     start_date: string;
     end_date: string;
+}
+
+export interface SemesterItem extends SemesterTerm {
+    id: number;
+    display_name: string;
 }
 
 /* ------------------------------------------------------------------

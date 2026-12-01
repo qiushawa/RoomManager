@@ -1,8 +1,8 @@
 <template>
-    <div class="relative" :style="{ height: `${height}px` }">
+    <div class="relative" :style="{ height: `${height / 16}rem` }">
         <p
             v-if="isEmpty"
-            class="absolute inset-0 flex items-center justify-center text-[13px] text-a-text-dim"
+            class="absolute inset-0 flex items-center justify-center text-[0.8125rem] text-a-text-dim"
         >
             {{ emptyText }}
         </p>
@@ -105,7 +105,7 @@ const chartOptions = computed<ChartOptions<'bar'>>(() => {
             color: ink.text,
             padding: 6,
             precision: 0,
-            font: { size: 11, family: 'inherit' },
+            font: { size: 12.5, family: 'inherit' },
             callback: (value: string | number) =>
                 props.unit === '%' ? `${value}%` : value,
         },
@@ -115,7 +115,7 @@ const chartOptions = computed<ChartOptions<'bar'>>(() => {
         grid: { display: false },
         ticks: {
             color: ink.text,
-            font: { size: 11, family: 'inherit' },
+            font: { size: 12.5, family: 'inherit' },
             autoSkip: false,
             maxRotation: 45,
         },

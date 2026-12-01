@@ -54,8 +54,8 @@ class AdminBookingController extends Controller
         $result = $this->applyStatus($booking, $nextStatusEnum, $validated['reason'] ?? null, $bookingSlotLockService);
 
         return match ($result) {
-            // 重新核准已駁回／取消的申請時，時段可能已被其他借用佔用
-            self::RESULT_CONFLICT => back()->with('error', '無法核准：申請的時段已被其他借用佔用。'),
+            // 把不通過／已取消的申請重新改為通過時，時段可能已被其他借用佔用
+            self::RESULT_CONFLICT => back()->with('error', '無法通過：申請的時段已被其他借用佔用。'),
             // 重複送出（連點、重送）不改寫原本的審核時間與審核人
             self::RESULT_UNCHANGED => back()->with('success', '此申請已是這個狀態，未重複變更。'),
             default => back()->with('success', '預約狀態已更新。'),
@@ -63,7 +63,7 @@ class AdminBookingController extends Controller
     }
 
     /**
-     * 批次核准（承接舊版「自動審核」）：只處理仍為待審核的申請，逐筆獨立交易，
+     * 批次通過（承接舊版「自動審核」）：只處理仍為待審核的申請，逐筆獨立交易，
      * 任一筆失敗不影響其他筆。
      */
     public function batchUpdateBookingStatus(Request $request, BookingSlotLockService $bookingSlotLockService)
@@ -91,8 +91,8 @@ class AdminBookingController extends Controller
         return back()->with(
             $skipped > 0 ? 'error' : 'success',
             $skipped > 0
-                ? "已核准 {$approved} 筆，{$skipped} 筆未處理（已非待審核或時段已被佔用）。"
-                : "已核准 {$approved} 筆申請。",
+                ? "已通過 {$approved} 筆，{$skipped} 筆未處理（已非待審核或時段已被佔用）。"
+                : "已通過 {$approved} 筆申請。",
         );
     }
 

@@ -464,7 +464,7 @@ class LongTermRecordService
 
         $dates = collect($item['conflict_dates'] ?? [])->take(3)->implode('、');
         $more = count($item['conflict_dates'] ?? []) > 3 ? ' 等' : '';
-        $status = $item['conflict_kind'] === 'short_term_pending' ? '待審核' : '已核准';
+        $status = $item['conflict_kind'] === 'short_term_pending' ? '待審核' : '已通過';
 
         return "{$dates}{$more} 節次 {$slotNames} 與{$status}短期借用（{$item['applicant_name']}）衝突";
     }

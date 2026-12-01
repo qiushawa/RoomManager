@@ -2,7 +2,7 @@ import type { AdminBookingItem } from '@/types';
 import { computed, ref, watch, type Ref } from 'vue';
 
 /**
- * 列表多選狀態（批次核准用）。
+ * 列表多選狀態（批次通過用）。
  * 只有「待審核且無衝突」的申請可被選取；有衝突的仍須在抽屜中逐筆確認。
  * 列表重新載入後，自動移除已不在列表或不再可選的項目。
  */

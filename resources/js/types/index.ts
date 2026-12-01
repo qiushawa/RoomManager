@@ -80,6 +80,17 @@ export interface SelectedSlot {
 
 export type Step = 1 | 2;
 
+/** 每日節次清單的一行（DetailSlotList）：「2026-11-30 (一)　1、2、午休」 */
+export interface DetailSlotItem {
+    key: string | number;
+    label: string;
+    sublabel?: string;
+    /** 原始節次名稱（顯示時轉成阿拉伯數字） */
+    slots: string[];
+    /** 衝突的節次名稱，以警示色標示 */
+    conflicts?: Set<string>;
+}
+
 export interface ApplicantForm {
     name: string;
     identity_code: string;

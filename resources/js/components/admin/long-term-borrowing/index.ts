@@ -10,3 +10,4 @@ export { default as LongTermSlotPicker } from './LongTermSlotPicker.vue';
 export { default as RecordKindBadge } from './RecordKindBadge.vue';
 export { default as RecordRevokeAction } from './RecordRevokeAction.vue';
 export { default as RecordScheduleTable } from './RecordScheduleTable.vue';
+export { default as SemesterCreateModal } from './SemesterCreateModal.vue';

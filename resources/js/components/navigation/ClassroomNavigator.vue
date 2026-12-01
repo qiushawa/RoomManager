@@ -93,8 +93,26 @@
         </div>
 
         <template #footer>
-            <div class="flex flex-col items-center gap-1.5">
-                <div class="h-px w-12 bg-white/15 rounded-full"></div>
+            <div class="flex w-full flex-col items-center gap-2">
+                <div class="flex w-full items-center justify-center gap-1">
+                    <a :href="withBase('/guide')"
+                        class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white">
+                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+                        </svg>
+                        使用導覽
+                    </a>
+                    <span class="h-3 w-px bg-white/15" aria-hidden="true"></span>
+                    <a :href="withBase('/admin/login')"
+                        class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white">
+                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                        </svg>
+                        管理員登入
+                    </a>
+                </div>
                 <p class="text-center text-[10px] leading-relaxed tracking-wide text-white/30">
                     © 2026 國立虎尾科技大學<br />資訊工程系 系辦公室
                 </p>
@@ -106,6 +124,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { SidebarBase } from '@/layouts';
+import { withBase } from '@/utils';
 import type { Building, Room } from '@/types';
 import buildingBg from '@img/building-g3.png';
 import logoImg from '@img/2339815.jpg';

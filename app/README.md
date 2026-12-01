@@ -18,7 +18,7 @@ app/
 │   │   ├── HomeController.php                    # 前台：首頁、借用申請、取消申請
 │   │   ├── AdminAuthController.php               # 後台：登入/登出
 │   │   ├── AdminDashboardController.php          # 後台：審核工作區（待辦摘要）
-│   │   ├── AdminBookingController.php            # 後台：審核列表、核准/駁回/批次、申請週佔用、通知
+│   │   ├── AdminBookingController.php            # 後台：審核列表、通過/不通過/批次、申請週佔用、通知
 │   │   ├── AdminStatisticsController.php         # 後台：數據統計
 │   │   ├── AdminLongTermBorrowingController.php  # 後台：長期借用（手動新增、課表匯入、借用紀錄）
 │   │   ├── AdminClassroomController.php          # 後台：教室管理
@@ -48,7 +48,7 @@ app/
     └── Admin/
         ├── AdminBookingQueryService.php   # 審核列表：篩選、搜尋、分頁、待辦摘要、館別選項
         ├── BookingConflictService.php     # 審核列表的衝突標示（其他申請、課表、假日）
-        ├── BookingRejectionService.php    # 長期借用覆蓋時批次駁回衝突的短期申請
+        ├── BookingRejectionService.php    # 長期借用覆蓋時批次不通過衝突的短期申請
         ├── AdminStatisticsService.php     # 數據統計（依學期期間）
         ├── LongTermCourseScheduleService.php  # 課表匯入（呼叫 scheduleCLI.py）、正規化、取代
         ├── LongTermRecordService.php      # 長期借用紀錄：分組、篩選、修改、刪除
@@ -74,7 +74,7 @@ app/
 - 課表匯入（`type=course`）與手動新增（`type=manual/borrowed`）都存在 `course_schedules`。
 - **生效期間只看每筆的 `start_date` / `end_date`（上課週）**，不再關聯學期；`course_schedules.semester_id` 已移除。
 - 學期（`semesters`）只用於：黑名單「停權到學期結束」的預設值、數據統計的期間。
-- 匯入時的校方「學年／學期代碼」由課表開始日推算（`LongTermCourseScheduleService::schoolTermForDate`），只用於查詢校方系統，不建立學期資料。
+- 匯入時的校方「學年／學期代碼」由課表開始日推算（`LongTermCourseScheduleService::schoolTermForDate`），只用於查詢校方系統；若該學期尚未建立，前端會在預覽前請使用者新增（呼叫 `POST /admin/settings/semesters`，可略過），匯入本身不會自動建立學期。
 - 重新匯入會取代「同教室、期間重疊」的匯入課表，手動新增不受影響。
 
 ### 長期借用紀錄的分組
@@ -91,7 +91,7 @@ app/
 |------|----|------|
 | 管理員通知信箱 | `admin_notification_emails` | `.env` 的 `MAIL_TO`（逗號分隔） |
 | 最晚需提前幾天申請 | `booking_min_advance_days` | 0（不限制） |
-| 單筆最多天數／節數 | `booking_max_days` / `booking_max_slots` | 0（不限制） |
+| 借用天數限制（單筆最多天數）／單筆最多節數 | `booking_max_days` / `booking_max_slots` | 0（不限制） |
 | 黑名單預設停權 | `blacklist_default_mode` / `blacklist_default_days` | 到目前學期結束 |
 | 館別清單（代號、名稱） | `buildings` | `config/school.php` |
 | 系統郵件內容／日期格式 | `mail_templates` / `mail_format` | 舊版（CodeIgniter）郵件的文字、日期 `Y-m-d` |
@@ -125,7 +125,7 @@ Semester（獨立，只用於黑名單預設與統計）
 | `borrower_id` / `classroom_id` | 借用人、教室 FK |
 | `reason` / `teacher` | 申請事由、指導老師 |
 | `status_enum` | `pending` / `approved` / `rejected` / `cancelled` |
-| `rejection_reason` | 駁回原因（核准時清空） |
+| `rejection_reason` | 不通過原因（通過時清空） |
 | `approved_by` / `rejected_by` / `approved_at` / `rejected_at` | 審核紀錄 |
 
 #### CourseSchedule（課表與長期借用）
@@ -183,13 +183,13 @@ BookingCreationService::create
 ```
 GET /admin/dashboard（或 reviews / bookings / borrowing-records）
   → AdminBookingQueryService：篩選、搜尋、分頁、衝突標示、待辦摘要
-PATCH /admin/bookings/{booking}/status       單筆核准／駁回／取消（駁回可附原因）
-PATCH /admin/bookings/batch-status           批次核准（只處理待審核，逐筆獨立交易）
+PATCH /admin/bookings/{booking}/status       單筆通過／不通過／取消（不通過可附原因）
+PATCH /admin/bookings/batch-status           批次通過（只處理待審核，逐筆獨立交易）
 GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔用（詳情節次表）
 → 狀態變更後同步 slot locks，觸發 BookingStatusUpdatedEvent 寄「審核結果」
 ```
 
-重新核准已駁回／取消的申請時，若時段已被佔用（唯一鍵衝突）會回傳錯誤訊息而非例外。
+把不通過／已取消的申請重新改為通過時，若時段已被佔用（唯一鍵衝突）會回傳錯誤訊息而非例外。
 
 ### 3. 教室佔用計算（`RoomAvailabilityService`）
 
@@ -215,6 +215,7 @@ GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔�
 - `PUT /admin/settings`：一次驗證並儲存所有設定（交易內寫入，全有或全無）。
 - `POST /admin/settings/mail-preview`：以範例申請套用未儲存的內容，回傳主旨與 HTML。
 - `POST /admin/settings/semesters`：新增學期（立即生效）。
+- `PUT /admin/settings/semesters/{semester}`：修改學期（排除自己後檢查重複與日期重疊）。
 - 郵件版面只有一種：`views/emails/layout.blade.php`（單欄、資料列以細線分隔，不使用彩色區塊）；各郵件在 `views/emails/*.blade.php`，資料列共用 `views/emails/partials/rows.blade.php`。
 - 郵件文字可使用代碼 `{申請人}`、`{教室}`、`{借用日期}`、`{節數}`、`{審核結果}`；
   寄送時跳脫 HTML，但保留 Markdown 的條列、粗體與小標。
@@ -229,6 +230,7 @@ GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔�
 |------|------|------|------|
 | `GET` | `/` | — | 重導至 `/Home` |
 | `GET` | `/Home` | `home.index` | 首頁 |
+| `GET` | `/guide` | `home.guide` | 使用導覽（站內頁面，含目前借用規則） |
 | `POST` | `/bookings` | `home.store` | 送出借用申請 |
 | `GET` / `POST` | `/bookings/{booking}/cancel`（簽章連結） | `bookings.cancel.confirm` / `.destroy` | 申請人取消申請 |
 
@@ -238,7 +240,7 @@ GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔�
 |------|------|------|
 | `GET` / `POST` | `/login`、`POST /logout` | 登入／登出 |
 | `GET` | `/dashboard`、`/reviews`、`/bookings`、`/borrowing-records` | 審核工作區與紀錄 |
-| `PATCH` | `/bookings/{booking}/status`、`/bookings/batch-status` | 審核、批次核准 |
+| `PATCH` | `/bookings/{booking}/status`、`/bookings/batch-status` | 審核、批次通過 |
 | `GET` | `/bookings/{booking}/occupancy` | 申請週的教室佔用（JSON） |
 | `GET` | `/notifications` | 待審核通知（JSON） |
 | `GET` | `/statistics` | 數據統計 |
@@ -252,6 +254,7 @@ GET   /admin/bookings/{booking}/occupancy     申請所在週的教室其他佔�
 | `GET` / `POST` | `/users`、`/users/blacklist` | 黑名單 |
 | `GET` / `PUT` | `/settings` | 系統設定 |
 | `POST` | `/settings/mail-preview`、`/settings/semesters` | 郵件預覽、新增學期 |
+| `PUT` | `/settings/semesters/{semester}` | 修改學期 |
 
 ---
 
@@ -312,8 +315,9 @@ php artisan test
 
 ## 變更紀錄
 
+- 2026-12-01：學期資料可修改（`PUT /admin/settings/semesters/{semester}`）；長期借用頁提供已建立的學期（`semesters`），匯入未建立的學期時提示新增
 - 2026-11-29：後台重構（`refactor/admin-dashboard`）
   - 新增審核查詢／衝突、數據統計、長期借用紀錄、系統設定、郵件範本服務
   - 長期借用與學期脫鉤；移除「沒有學期即鎖住後台」的中介層
   - 新增借用規則、館別與郵件內容設定；修正管理員通知信的申請事由
-- 2026-08-26：「取消核准」使用既有的 `PATCH /admin/bookings/{booking}/status`（status=3）
+- 2026-08-26：「取消通過」使用既有的 `PATCH /admin/bookings/{booking}/status`（status=3）

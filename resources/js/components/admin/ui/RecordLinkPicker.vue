@@ -22,7 +22,7 @@
                     >
                         <h2
                             :id="titleId"
-                            class="border-b border-a-border px-5 py-3 text-[15px] font-semibold text-a-text"
+                            class="border-b border-a-border px-5 py-3 text-[0.9375rem] font-semibold text-a-text"
                         >
                             選擇要開啟的紀錄
                             <span
@@ -35,11 +35,11 @@
                                 <button
                                     ref="firstRef"
                                     type="button"
-                                    class="flex w-full items-center gap-2 px-5 py-2 text-left text-[13px] hover:bg-a-surface-hover focus-visible:bg-a-surface-hover focus-visible:outline-none"
+                                    class="flex w-full items-center gap-2 px-5 py-2 text-left text-[0.8125rem] hover:bg-a-surface-hover focus-visible:bg-a-surface-hover focus-visible:outline-none"
                                     @click="emit('choose', link)"
                                 >
                                     <span
-                                        class="shrink-0 rounded-[3px] border border-a-border px-1.5 text-[11px] text-a-text-muted"
+                                        class="shrink-0 rounded-[3px] border border-a-border px-1.5 text-[0.6875rem] text-a-text-muted"
                                         >{{
                                             link.kind === 'booking'
                                                 ? '短期'

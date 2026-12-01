@@ -45,7 +45,7 @@
                         申請人
                     </h3>
                     <dl
-                        class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[13px]"
+                        class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[0.8125rem]"
                     >
                         <template
                             v-for="field in borrowerFields"
@@ -68,13 +68,13 @@
                             申請事由
                         </h3>
                         <p
-                            class="text-[13px] leading-relaxed whitespace-pre-wrap text-a-text-body"
+                            class="text-[0.8125rem] leading-relaxed whitespace-pre-wrap text-a-text-body"
                         >
                             {{ booking.reason || '未填寫' }}
                         </p>
                         <p
                             v-if="booking.teacher"
-                            class="mt-2 text-[13px] text-a-text-muted"
+                            class="mt-2 text-[0.8125rem] text-a-text-muted"
                         >
                             指導老師：<span class="text-a-text-body">{{
                                 booking.teacher
@@ -89,7 +89,7 @@
                             審核紀錄
                         </h3>
                         <dl
-                            class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[13px]"
+                            class="grid grid-cols-[72px_1fr] gap-x-3 gap-y-1.5 text-[0.8125rem]"
                         >
                             <template v-if="booking.reviewed_at">
                                 <dt class="text-a-text-dim">審核時間</dt>
@@ -98,7 +98,7 @@
                                 </dd>
                             </template>
                             <template v-if="booking.rejection_reason">
-                                <dt class="text-a-text-dim">駁回原因</dt>
+                                <dt class="text-a-text-dim">不通過原因</dt>
                                 <dd class="whitespace-pre-wrap">
                                     {{ booking.rejection_reason }}
                                 </dd>
@@ -139,7 +139,7 @@
                 v-if="mode === 'reject'"
                 :key="booking.id"
                 :processing="processing"
-                :submit-label="action.rejectLabel ?? '確認駁回'"
+                :submit-label="action.rejectLabel ?? '確認不通過'"
                 @submit="
                     (reason: string) => emit('reject', booking!.id, reason)
                 "
@@ -157,7 +157,7 @@
                 >
                     {{
                         booking.conflicts.length && action.approve
-                            ? '核准前請確認上方衝突'
+                            ? '通過前請確認上方衝突'
                             : action.hint
                     }}
                 </p>
@@ -195,13 +195,12 @@
 
 <script setup lang="ts">
 import AdminModal from '@/components/admin/ui/AdminModal.vue';
-import DetailSlotList, {
-    type DetailSlotItem,
-} from '@/components/admin/ui/DetailSlotList.vue';
+import DetailSlotList from '@/components/ui/DetailSlotList.vue';
 import { TONE_TEXT_CLASSES } from '@/constants/bookingWorkspace';
 import type {
     AdminBookingItem,
     BookingStatusEnum,
+    DetailSlotItem,
     Period,
     RecordLink,
 } from '@/types';
@@ -221,7 +220,7 @@ const props = withDefaults(
         booking: AdminBookingItem | null;
         periods: Period[];
         processing?: boolean;
-        /** 開啟時直接進入駁回模式（由列表「駁回」按鈕觸發） */
+        /** 開啟時直接進入不通過模式（由列表「不通過」按鈕觸發） */
         initialMode?: ModalMode;
     }>(),
     { processing: false, initialMode: 'review' },
@@ -240,12 +239,12 @@ const ACTIONS: Record<
     { approve?: string; rejectLabel?: string; hint: string } | null
 > = {
     pending: {
-        approve: '核准',
-        rejectLabel: '駁回',
+        approve: '通過',
+        rejectLabel: '不通過',
         hint: '審核結果將以 Email 通知申請人',
     },
-    approved: { rejectLabel: '取消核准並駁回', hint: '變更後將通知申請人' },
-    rejected: { approve: '改為核准', hint: '變更後將通知申請人' },
+    approved: { rejectLabel: '取消通過並改為不通過', hint: '變更後將通知申請人' },
+    rejected: { approve: '改為通過', hint: '變更後將通知申請人' },
     cancelled: null,
 };
 
@@ -291,7 +290,7 @@ const borrowerFields = computed(() => {
     ];
 });
 
-// Esc：駁回模式下先退回審核模式，避免誤關遺失輸入
+// Esc：不通過模式下先退回審核模式，避免誤關遺失輸入
 useEventListener(document, 'keydown', (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !props.booking) return;
     if (mode.value === 'reject') {

@@ -12,20 +12,38 @@
             <p class="mt-1 text-xs text-gray-300">點擊左側表格選取</p>
         </div>
 
+        <!-- 一天一組：日期標題＋當天的節次 -->
         <div v-else class="space-y-2">
             <div
-                v-for="(slot, index) in selectedSlots"
-                :key="index"
-                class="animate-fade-in flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-sm"
+                v-for="day in days"
+                :key="day.date"
+                class="animate-fade-in rounded-lg border border-blue-100 bg-blue-50/50 px-3 py-2 text-sm"
             >
-                <span
-                    class="mr-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-500 text-xs font-bold text-white"
-                >
-                    {{ index + 1 }}
-                </span>
-                <span class="text-gray-700">{{ slot.label }}</span>
+                <div class="flex items-center gap-2">
+                    <span class="font-semibold text-gray-700">{{ day.dateText }}</span>
+                    <span class="text-xs text-gray-500">({{ day.weekday }})</span>
+                    <span class="ml-auto text-xs text-blue-600">{{ day.periods.length }} 節</span>
+                </div>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                    <span
+                        v-for="period in day.periods"
+                        :key="period.key"
+                        class="rounded-md border border-blue-200 bg-white px-2 py-0.5 text-xs font-medium text-blue-700"
+                    >
+                        {{ period.text }}
+                    </span>
+                </div>
             </div>
         </div>
+
+        <!-- 不符合借用規則（提前天數、天數或節數上限）時提示，不能繼續 -->
+        <ul
+            v-if="violations.length"
+            class="mt-3 space-y-1 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700"
+            role="status"
+        >
+            <li v-for="message in violations" :key="message">{{ message }}</li>
+        </ul>
 
         <!-- Footer -->
         <template #footer>
@@ -39,8 +57,9 @@
                     <span class="font-bold text-blue-600">{{ selectedSlots.length }} 節課</span>
                 </div>
                 <button
+                    :disabled="violations.length > 0"
                     @click="$emit('next-step')"
-                    class="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-all hover:bg-blue-600 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 active:scale-[0.98]"
+                    class="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-semibold text-white shadow-md transition-all hover:bg-blue-600 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
                 >
                     填寫申請表單
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -62,15 +81,50 @@
  * @emits next-step - 當使用者點擊「填寫申請表單」時觸發
  */
 import { PanelBase } from '@/layouts';
-import type { Room, SelectedSlot } from '@/types';
+import type { Period, Room, SelectedSlot } from '@/types';
 import { computed } from 'vue';
 
-const props = defineProps<{
-    /** 目前選中的教室資料（總覽初始可為空） */
-    room: Room | null;
-    /** 已選取的時段清單 */
-    selectedSlots: SelectedSlot[];
-}>();
+const props = withDefaults(
+    defineProps<{
+        /** 目前選中的教室資料（總覽初始可為空） */
+        room: Room | null;
+        /** 已選取的時段清單 */
+        selectedSlots: SelectedSlot[];
+        /** 不符合的借用規則（有值時不能繼續） */
+        violations?: string[];
+        /** 節次表（同一天的節次依此排序） */
+        periods?: Period[];
+    }>(),
+    { violations: () => [], periods: () => [] },
+);
+
+/** slot.label 例：「12/08 (一) 第3節」、「12/08 (一) 午休」 */
+const LABEL_PATTERN = /^(\S+)\s*\((.+?)\)\s*(.+)$/;
+
+/** 已選時段依日期分組（日期排序；同一天依節次表的順序，沒有節次表時依時段 id） */
+const days = computed(() => {
+    const byDate = new Map<string, SelectedSlot[]>();
+    for (const slot of props.selectedSlots) {
+        byDate.set(slot.date, [...(byDate.get(slot.date) ?? []), slot]);
+    }
+    return [...byDate.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, slots]) => {
+            const order = new Map(props.periods.map((period, i) => [period.code, i]));
+            const rank = (slot: SelectedSlot) => order.get(slot.period) ?? Number(slot.id);
+            const sorted = [...slots].sort((a, b) => rank(a) - rank(b));
+            const first = LABEL_PATTERN.exec(sorted[0].label);
+            return {
+                date,
+                dateText: first?.[1] ?? date,
+                weekday: first?.[2] ?? '',
+                periods: sorted.map((slot) => ({
+                    key: slot.period,
+                    text: LABEL_PATTERN.exec(slot.label)?.[3] ?? slot.period,
+                })),
+            };
+        });
+});
 
 const roomLabel = computed(() => props.room?.name ?? props.room?.code ?? '未選擇教室');
 

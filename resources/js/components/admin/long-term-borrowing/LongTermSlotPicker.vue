@@ -20,7 +20,7 @@
                     <span
                         class="h-2.5 w-2.5 rounded-[2px] bg-warning/90 opacity-35"
                     ></span
-                    >短期已核准
+                    >短期已通過
                 </li>
                 <li class="flex items-center gap-1.5">
                     <span class="h-2.5 w-2.5 rounded-[2px] bg-success"></span

@@ -202,7 +202,7 @@ class AdminIssueRegressionTest extends TestCase
         ])->assertStatus(422);
     }
 
-    /** #13 重送核准不改寫原核准時間 */
+    /** #13 重送通過不改寫原通過時間 */
     public function test_13_reapproving_keeps_the_original_approval_time(): void
     {
         $room = Classroom::factory()->create(['code' => 'BGC101']);

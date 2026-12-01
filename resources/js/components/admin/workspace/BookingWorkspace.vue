@@ -10,7 +10,7 @@
 
             <div
                 v-if="errorMessage"
-                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[13px]"
+                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[0.8125rem]"
                 :class="TONE_CLASSES.danger"
                 role="alert"
             >
@@ -30,7 +30,7 @@
 
             <p
                 v-if="notice"
-                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[13px]"
+                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[0.8125rem]"
                 :class="TONE_CLASSES.success"
                 role="status"
             >
@@ -60,7 +60,7 @@
                 <!-- 批次操作列：選取後出現，取代舊版「自動審核」 -->
                 <div
                     v-if="selection.count.value > 0"
-                    class="flex items-center gap-3 border-b border-a-border bg-a-surface-2 px-3 py-1.5 text-[13px]"
+                    class="flex items-center gap-3 border-b border-a-border bg-a-surface-2 px-3 py-1.5 text-[0.8125rem]"
                 >
                     <span class="text-a-text-2"
                         >已選
@@ -87,7 +87,7 @@
                             class="h-3.5 w-3.5 animate-spin"
                             aria-hidden="true"
                         />
-                        核准所選
+                        通過所選
                     </button>
                 </div>
 
@@ -142,7 +142,7 @@
             @close="recordLinks.close"
         />
 
-        <!-- 核准／駁回前的二次確認 -->
+        <!-- 通過／不通過前的二次確認 -->
         <ConfirmDialog
             :request="confirmDialog.request.value"
             @settle="confirmDialog.settle"
@@ -267,7 +267,7 @@ const findBooking = (bookingId: number): AdminBookingItem | null =>
     props.bookings.data.find((item) => item.id === bookingId) ??
     (drawer.selected.value?.id === bookingId ? drawer.selected.value : null);
 
-/** 所有核准／駁回都先經過確認；找不到資料時不送出 */
+/** 所有通過／不通過都先經過確認；找不到資料時不送出 */
 const confirmFor = async (
     bookingId: number,
     build: (booking: AdminBookingItem) => ConfirmRequest,
@@ -292,7 +292,7 @@ const approveSelected = async () => {
         selection.clear();
         // 部分失敗時後端以 flash error 說明，這裡只在全部成功時顯示
         if (!flashError.value)
-            notice.value = `已核准 ${ids.length} 筆申請，通知信將寄給申請人。`;
+            notice.value = `已通過 ${ids.length} 筆申請，通知信將寄給申請人。`;
     }
 };
 
@@ -306,7 +306,7 @@ const reject = async (bookingId: number, reason: string) => {
     if (await review.reject(bookingId, reason)) closeDrawerIfShowing(bookingId);
 };
 
-// 後端錯誤（例如重新核准時時段已被佔用）以單行提示顯示
+// 後端錯誤（例如重新通過時時段已被佔用）以單行提示顯示
 const page = usePage();
 const flashError = toRef(
     () => (page.props.flash?.error as string | undefined) ?? '',

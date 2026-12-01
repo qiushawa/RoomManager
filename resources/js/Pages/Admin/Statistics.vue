@@ -6,7 +6,7 @@
             <div class="flex flex-wrap items-center gap-3">
                 <label
                     for="stats-semester"
-                    class="text-[13px] text-a-text-muted"
+                    class="text-[0.8125rem] text-a-text-muted"
                     >學期</label
                 >
                 <select
@@ -38,14 +38,14 @@
 
             <p
                 v-if="!stats.semester"
-                class="rounded-[6px] border px-3 py-2 text-[13px]"
+                class="rounded-[6px] border px-3 py-2 text-[0.8125rem]"
                 :class="TONE_CLASSES.warning"
             >
                 尚未建立學期資料，請先至「系統設定」新增學期。
             </p>
 
             <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                <StatCard title="各教室借用次數" hint="待審核＋已核准">
+                <StatCard title="各教室借用次數" hint="待審核＋已通過">
                     <StatBarChart
                         :labels="roomLabels"
                         :values="stats.rooms.map((room) => room.borrow_count)"
@@ -157,12 +157,12 @@
                 <header
                     class="flex h-11 items-center border-b border-a-border px-4"
                 >
-                    <h2 class="text-[13px] font-medium text-a-text">
+                    <h2 class="text-[0.8125rem] font-medium text-a-text">
                         各教室統計資料
                     </h2>
                 </header>
                 <div class="overflow-x-auto">
-                    <table class="w-full text-[13px]">
+                    <table class="w-full text-[0.8125rem]">
                         <thead>
                             <tr
                                 class="border-b border-a-border text-xs text-a-text-muted"

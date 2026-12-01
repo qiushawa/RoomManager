@@ -3,7 +3,7 @@
         <header
             class="flex min-h-11 items-center gap-2 border-b border-a-border px-4 py-2"
         >
-            <h2 class="text-[13px] font-medium text-a-text">{{ title }}</h2>
+            <h2 class="text-[0.8125rem] font-medium text-a-text">{{ title }}</h2>
             <span v-if="hint" class="text-xs text-a-text-dim">{{ hint }}</span>
             <div class="ml-auto flex items-center gap-1">
                 <slot name="actions" />

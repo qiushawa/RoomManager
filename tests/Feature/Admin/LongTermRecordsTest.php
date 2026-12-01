@@ -401,7 +401,7 @@ class LongTermRecordsTest extends TestCase
         $room = Classroom::factory()->create(['code' => 'BGC101']);
         $mon = $this->schedule($room, $this->current, 'manual', 1, [$this->slotA], '社團練習');
 
-        // 同一節次：上週已結束的長期借用、上週的已核准短期借用
+        // 同一節次：上週已結束的長期借用、上週的已通過短期借用
         $lastWeek = now()->subWeek();
         $this->schedule($room, ['start' => $lastWeek->copy()->subMonth()->toDateString(), 'end' => now()->subDay()->toDateString()], 'manual', $lastWeek->dayOfWeekIso, [$this->slotB], '已結束借用');
         $booking = Booking::query()->create([
@@ -431,7 +431,7 @@ class LongTermRecordsTest extends TestCase
         $this->assertSame('社團', $shortTerm['reason']);
         $this->assertSame($booking->id, $shortTerm['booking_id']);
 
-        // 改到那個節次：不衝突，短期借用維持核准
+        // 改到那個節次：不衝突，短期借用維持通過
         $this->patchJson(route('admin.longTermBorrowing.records.update'), $this->payload([$mon->id], $room, [
             (string) $lastWeek->dayOfWeekIso => [$this->slotB->id],
         ]))->assertOk();

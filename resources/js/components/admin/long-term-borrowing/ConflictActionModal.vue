@@ -27,7 +27,7 @@
                 @click="$emit('action', option.action)"
             >
                 <span
-                    class="text-[13px] font-medium"
+                    class="text-[0.8125rem] font-medium"
                     :class="
                         option.danger ? 'text-a-tone-danger-fg' : 'text-a-text'
                     "
@@ -107,8 +107,8 @@ const OPTIONS_BY_KIND: Record<ManualConflictKind, ConflictOption[]> = {
         },
         {
             action: 'reject_and_override',
-            label: '直接覆蓋並拒絕',
-            description: '將強制佔用，且整筆短期申請（含其他節次）會被駁回',
+            label: '直接覆蓋並設為不通過',
+            description: '將強制佔用，且整筆短期申請（含其他節次）會被設為不通過',
             danger: true,
         },
     ],
@@ -121,7 +121,7 @@ const OPTIONS_BY_KIND: Record<ManualConflictKind, ConflictOption[]> = {
         {
             action: 'override_with_long_term',
             label: '讓給長期借用（覆蓋）',
-            description: '會駁回整筆短期借用申請（含其他節次），請謹慎操作',
+            description: '會將整筆短期借用申請（含其他節次）設為不通過，請謹慎操作',
             danger: true,
         },
     ],

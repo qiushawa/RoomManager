@@ -53,16 +53,54 @@ class AdminSettingsController extends Controller
 
     public function storeSemester(Request $request)
     {
-        $validated = $request->validate([
+        $errors = $this->saveSemester($this->validateSemester($request));
+
+        if ($errors) {
+            return back()->withErrors($errors);
+        }
+
+        return back()->with('success', '學期資料已新增。');
+    }
+
+    public function updateSemester(Request $request, Semester $semester)
+    {
+        $errors = $this->saveSemester($this->validateSemester($request), $semester);
+
+        if ($errors) {
+            return back()->withErrors($errors);
+        }
+
+        return back()->with('success', '學期資料已更新。');
+    }
+
+    private function validateSemester(Request $request): array
+    {
+        return $request->validate([
             'academic_year' => ['required', 'integer', 'min:1', 'max:999'],
             'semester' => ['required', 'integer', 'in:1,2'],
             'start_date' => ['required', 'date'],
             'end_date' => ['required', 'date', 'after_or_equal:start_date'],
+        ], [
+            'academic_year.required' => '請填寫學年。',
+            'start_date.required' => '請填寫開始日期。',
+            'end_date.required' => '請填寫結束日期。',
+            'end_date.after_or_equal' => '結束日期須為開始日期或之後。',
         ]);
+    }
 
-        // 檢查與寫入需序列化：同時新增日期重疊的學期時，後到的請求要能看到前一筆
-        $errors = Cache::lock('admin:semesters:write', 10)->block(5, function () use ($validated): array {
-            $existsSameTerm = Semester::query()
+    /**
+     * 新增或修改學期（修改時排除自己）。檢查與寫入需序列化：
+     * 同時寫入日期重疊的學期時，後到的請求要能看到前一筆。
+     *
+     * @return array<string, string> 錯誤訊息；空陣列表示成功
+     */
+    private function saveSemester(array $validated, ?Semester $semester = null): array
+    {
+        return Cache::lock('admin:semesters:write', 10)->block(5, function () use ($validated, $semester): array {
+            $others = fn () => Semester::query()
+                ->when($semester, fn ($query) => $query->whereKeyNot($semester->getKey()));
+
+            $existsSameTerm = $others()
                 ->where('academic_year', $validated['academic_year'])
                 ->where('semester', $validated['semester'])
                 ->exists();
@@ -70,24 +108,22 @@ class AdminSettingsController extends Controller
                 return ['semester' => '相同學年與學期已存在。'];
             }
 
-            if (Semester::overlapping($validated['start_date'], $validated['end_date'])->isNotEmpty()) {
+            $overlaps = $others()
+                ->where('start_date', '<=', $validated['end_date'])
+                ->where('end_date', '>=', $validated['start_date'])
+                ->exists();
+            if ($overlaps) {
                 return ['start_date' => '日期區間與既有學期重疊，請調整起訖日期。'];
             }
 
             try {
-                Semester::create($validated);
+                $semester ? $semester->update($validated) : Semester::create($validated);
             } catch (UniqueConstraintViolationException) {
                 return ['semester' => '相同學年與學期已存在。'];
             }
 
             return [];
         });
-
-        if ($errors) {
-            return back()->withErrors($errors);
-        }
-
-        return back()->with('success', '學期資料已新增。');
     }
 
     /**

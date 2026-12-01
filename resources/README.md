@@ -1,6 +1,6 @@
 ﻿# 前端架構說明
 > RoomManager 前端（Vue 3 + Inertia + TypeScript + Tailwind CSS v4）
-> 最後更新：2026-11-29
+> 最後更新：2026-12-01
 
 ## 1. 目前分層
 
@@ -21,7 +21,7 @@ resources/
 │   │   │   ├── filters/             # 搜尋框、狀態頁籤
 │   │   │   ├── table/               # 通用表格骨架、分頁
 │   │   │   └── ui/                  # 後台通用元件（彈出視窗、確認視窗等）
-│   │   ├── booking/ navigation/ schedule/ ui/   # 前台
+│   │   ├── booking/ navigation/ schedule/ ui/   # 前台（ui/DetailSlotList 前後台共用）
 │   │   └── index.ts
 │   ├── api/                       # 資料層：所有對後端的請求集中於此
 │   ├── composables/               # 狀態與流程（hooks）
@@ -61,7 +61,7 @@ resources/
 - `BookingWorkspace`：組合下列元件，本身不含業務邏輯
 - `TodoStatusBar`：待審核、時段衝突、今日借用的快速篩選
 - `BookingToolbar`：狀態頁籤、館別、日期、搜尋（含電話、Email）
-- `BookingTable`：緊湊表格；跨日申請預設展開為逐日列，收合時日期顯示「共 N 天」、節次顯示「週一、週三 · 共 6 節」；待審核可單鍵核准
+- `BookingTable`：緊湊表格；跨日申請預設展開為逐日列，收合時日期顯示「共 N 天」、節次顯示「週一、週三 · 共 6 節」；待審核可單鍵通過
 - `BookingReviewModal`：申請詳情彈出視窗（文字資訊與每日節次清單在上、節次表在下）
 - `BookingScheduleTable`：整週（週一至週日）節次表，疊上教室其他佔用（課表、長期借用、其他申請、假日）
 - `BookingConflictList`、`BookingRejectForm`、`BookingStatusBadge`
@@ -84,7 +84,7 @@ resources/
 - `RecordLinkPicker`：節次表同一格有多筆紀錄時，選擇要開啟哪一筆
 
 ### api
-- `adminBookings.ts`：審核列表、核准／駁回／批次核准、申請所在週的教室佔用
+- `adminBookings.ts`：審核列表、通過／不通過／批次通過、申請所在週的教室佔用
 - `longTermBorrowing.ts`：長期借用紀錄查詢／修改／刪除、教室佔用查詢
 - `adminSettings.ts`：系統設定儲存網址、郵件預覽
 
@@ -106,7 +106,7 @@ resources/
 - `recordLinks.ts`：紀錄網址（`/admin/bookings?booking=`、`/admin/long-term-borrowing?tab=records&record=`）與網址參數讀取
 - `period.ts`：`toArabicPeriod`（第五節→5、中午午休→午休）
 - `bookingFormat.ts`：星期、節次清單、日期區間、跨日摘要
-- `bookingConfirm.ts`：核准／駁回確認視窗的內容
+- `bookingConfirm.ts`：通過／不通過確認視窗的內容
 - `longTermGrid.ts`、`longTermBorrowing.ts`、`date.ts`、`room.ts`、`appBase.ts`（`withBase` 處理子路徑部署）
 
 ### types
@@ -114,19 +114,30 @@ resources/
 - `longTermBorrowing.ts`：長期借用與紀錄（`status` 為期間狀態，與學期無關）
 - `index.ts`、`home.ts`、`bookingCancellation.ts`、`inertia.d.ts`
 
+## 2-1. 前台模組
+
+前台版面沿用 develop（`AppLayout`＋`SidebarBase`／`PanelBase`），只修正申請流程：
+
+- `composables/useBookingFlow`：須知 → 表單 → 送出；必填欄位與後端一致、欄位錯誤逐欄顯示、送出失敗不關閉表單、送出中停用按鈕；依後台借用規則即時檢查（`ruleViolations`）
+- `Pages/Home`：未選教室時預設顯示教室總覽（已移除 `WelcomeGuide`）；`ClassroomNavigator` 底部有「使用導覽」（站內頁面 `Pages/Guide`，路由 `/guide`）「管理員登入」
+- `components/booking/SelectionSummaryPanel`：已選時段一天一組；不符合借用規則時顯示提示並停用「填寫申請表單」
+- `components/booking/BookingFormModal`：借用日期顯示完整起訖、欄位錯誤顯示在欄位下方、其他錯誤顯示在表單上方
+- `utils/bookingRequest`：已選時段依日期分組、借用規則檢查、申請人欄位驗證（與後端 `StoreBookingRequest` 一致）
+
 ## 3. 顯示慣例
 
 1. 表格與清單中的節次一律以阿拉伯數字顯示（`toArabicPeriod`）；節次表格子仍顯示「第一節」等完整名稱。
 2. 跨日資料（短期申請、長期借用紀錄、課表匯入預覽）預設展開，可收合。
-3. 核准、駁回、批次核准都需經 `ConfirmDialog` 確認。
+3. 通過、不通過、批次通過都需經 `ConfirmDialog` 確認。
 4. 長期借用的期間只看紀錄自身的起訖日；畫面上不再顯示或篩選「學期」。
 5. 後台詳情的節次表（短期申請、長期借用紀錄）中，其他佔用格可點選開啟該筆紀錄；短期借用的提示為「日期、申請人、事由」，課表／長期借用維持課程、指導老師。
 6. 數字使用 `admin-num`（等寬數字）；狀態色只用於狀態與衝突。
+7. 後台尺寸一律用 rem（字級寫 `text-[0.8125rem]` 而非 `text-[13px]`）：後台根元素標記 `data-admin-scale`，開啟時根字級為 18px（`admin.css`），整體等比例放大。
 
 ## 4. 匯入規範
 
 ```ts
-import { BookingFormModal, WelcomeGuide } from '@/components';
+import { BookingFormModal, ClassroomNavigator } from '@/components';
 import { AdminLayout, AppLayout } from '@/layouts';
 import { useBookingFlow } from '@/composables';
 import type { AdminBookingItem } from '@/types';
@@ -145,7 +156,7 @@ import { formatPeriodLabel } from '@/utils';
 3. `npm run build` 成功。
 4. 主要流程手動回歸：
    - 前台：選教室、選時段、填單、取消申請頁
-   - 後台：審核（單筆、批次、駁回、確認視窗）、詳情視窗節次表、長期借用手動新增／匯入／紀錄修改、系統設定各分頁儲存與郵件預覽
+   - 後台：審核（單筆、批次、不通過、確認視窗）、詳情視窗節次表、長期借用手動新增／匯入／紀錄修改、系統設定各分頁儲存與郵件預覽
 
 ## 6. 文件維護
 
@@ -157,9 +168,15 @@ import { formatPeriodLabel } from '@/utils';
 
 ## 7. 變更紀錄
 
+- 2026-12-01：前台申請流程修正（`refactor/user-frontend`；版面維持 develop）
+  - 申請表單的借用日期顯示完整起訖、逐欄顯示錯誤、送出失敗不關閉；必填欄位與後端一致（電話可含連字號）
+  - 借用規則（提前天數、天數／節數上限）在選取時即提示
+  - 移除「如何借用教室？」歡迎頁：未選教室時預設顯示教室總覽；「使用導覽」「管理員登入」移到左側邊欄底部；使用導覽改為站內頁面 `Pages/Guide`（`/guide`；版面同首頁、左側邊欄為目錄，含目前借用規則），不再連到外部網站
+  - `DetailSlotList` 移至 `components/ui` 供前後台共用
+  - 系統設定的學期資料可修改（`SemesterFields` 共用欄位）；課表匯入時若學期尚未建立，跳出 `SemesterCreateModal` 提示新增
 - 2026-11-29：後台重構（`refactor/admin-dashboard`）
   - 新增 `api/` 資料層；審核改為 `components/admin/workspace`，移除舊的 `preview/`、`charts/`、`BookingTableRow`
-  - 詳情改為彈出視窗；跨日資料可折疊；節次改為阿拉伯數字；核准／駁回加確認
+  - 詳情改為彈出視窗；跨日資料可折疊；節次改為阿拉伯數字；通過／不通過加確認
   - 新增數據統計頁、長期借用紀錄（可修改）、系統設定分頁（借用規則、郵件、館別等）
   - 長期借用與學期脫鉤：紀錄以期間狀態篩選
-- 2026-08-26：新增「取消核准」功能（Admin 借用預覽彈窗）
+- 2026-08-26：新增「取消通過」功能（Admin 借用預覽彈窗）

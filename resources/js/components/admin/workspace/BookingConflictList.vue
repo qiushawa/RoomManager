@@ -1,13 +1,13 @@
 <template>
     <div class="rounded-[6px] border" :class="TONE_CLASSES.danger" role="alert">
         <p
-            class="flex items-center gap-1.5 border-b border-inherit px-3 py-2 text-[13px] font-medium"
+            class="flex items-center gap-1.5 border-b border-inherit px-3 py-2 text-[0.8125rem] font-medium"
         >
             <TriangleAlert class="h-3.5 w-3.5" aria-hidden="true" />
             <span class="admin-num">{{ conflicts.length }}</span>
             個時段與現有安排衝突
         </p>
-        <ul class="divide-y divide-a-tone-danger-border text-[13px]">
+        <ul class="divide-y divide-a-tone-danger-border text-[0.8125rem]">
             <li v-for="group in groups" :key="group.date" class="px-3 py-2">
                 <p class="admin-num mb-1 text-xs opacity-80">
                     {{ group.date }} {{ weekdayOf(group.date) }}

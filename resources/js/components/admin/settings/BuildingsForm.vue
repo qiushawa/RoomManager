@@ -1,12 +1,12 @@
 <template>
     <SettingsSection
-        title="館別清單"
-        description="首頁館別分頁、審核館別篩選、課表匯入共用。代號第 1 碼為校區，其後為館別代碼（例如 BGC＝B 校區、館別 GC）。"
+        title="大樓設定"
+        description="添加或修改大樓代號與名稱。"
     >
         <div
             class="max-w-md overflow-hidden rounded-[6px] border border-a-border"
         >
-            <table class="w-full text-[13px]">
+            <table class="w-full text-[0.8125rem]">
                 <thead class="bg-a-bg">
                     <tr
                         class="border-b border-a-border text-xs text-a-text-muted"
@@ -67,7 +67,7 @@
                                 type="button"
                                 class="inline-flex h-7 w-7 items-center justify-center rounded-[4px] text-a-text-dim hover:bg-a-surface-hover hover:text-a-text disabled:opacity-40"
                                 :disabled="rows.length <= 1"
-                                :aria-label="`移除館別 ${row.label || row.code || index + 1}`"
+                                :aria-label="`移除大樓 ${row.label || row.code || index + 1}`"
                                 @click="rows.splice(index, 1)"
                             >
                                 <X class="h-3.5 w-3.5" aria-hidden="true" />
@@ -92,7 +92,7 @@
             class="mt-1.5 inline-flex items-center gap-1 text-xs text-a-text-muted hover:text-a-text"
             @click="rows.push(createBuildingRow())"
         >
-            <Plus class="h-3.5 w-3.5" aria-hidden="true" />新增館別
+            <Plus class="h-3.5 w-3.5" aria-hidden="true" />新增大樓
         </button>
     </SettingsSection>
 </template>

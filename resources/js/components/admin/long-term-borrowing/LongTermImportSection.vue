@@ -2,7 +2,7 @@
     <section class="admin-panel overflow-hidden">
         <div
             v-if="importErrorMessage || previewError"
-            class="flex items-start gap-2 border-b px-4 py-2 text-[13px]"
+            class="flex items-start gap-2 border-b px-4 py-2 text-[0.8125rem]"
             :class="TONE_CLASSES.danger"
             role="alert"
         >
@@ -81,7 +81,7 @@
                         class="admin-control admin-num w-16 px-2"
                         @input="termTouched = true"
                     />
-                    <span class="text-[13px] text-a-text-muted">學年</span>
+                    <span class="text-[0.8125rem] text-a-text-muted">學年</span>
                     <label for="import-school-seme" class="sr-only">學期</label>
                     <select
                         id="import-school-seme"
@@ -134,7 +134,7 @@
 
         <div
             v-if="isAwaitingImportConfirmation"
-            class="flex items-center gap-2 border-t px-4 py-2 text-[13px]"
+            class="flex items-center gap-2 border-t px-4 py-2 text-[0.8125rem]"
             :class="TONE_CLASSES.success"
             role="status"
         >
@@ -274,6 +274,16 @@
                 </button>
             </div>
         </BaseModal>
+
+        <SemesterCreateModal
+            v-if="promptTerm"
+            :show="semesterModalOpen"
+            :academic-year="promptTerm.year"
+            :semester="promptTerm.seme"
+            @created="onSemesterCreated"
+            @skip="onSemesterSkipped"
+            @cancel="semesterModalOpen = false"
+        />
     </section>
 </template>
 
@@ -287,12 +297,14 @@ import type {
     ClassroomOption,
     ImportedCourseRange,
     PreviewSchedule,
+    SemesterTerm,
     TimeSlotOption,
 } from '@/types';
 import { getRoomBuildingCode, withBase } from '@/utils';
 import { router, useForm } from '@inertiajs/vue3';
 import { Check, LoaderCircle, TriangleAlert } from 'lucide-vue-next';
 import { computed, ref, watch } from 'vue';
+import SemesterCreateModal from './SemesterCreateModal.vue';
 
 const props = defineProps<{
     classrooms: ClassroomOption[];
@@ -301,6 +313,8 @@ const props = defineProps<{
     importedCourseRanges: ImportedCourseRange[];
     /** 預覽表把時段 id 轉成節次顯示 */
     timeSlots?: TimeSlotOption[];
+    /** 系統已建立的學期 */
+    semesters?: SemesterTerm[];
 }>();
 
 const selectedClassroomIds = ref<number[]>([]);
@@ -565,6 +579,41 @@ async function previewImport() {
     }
 }
 
+// ── 匯入的學年學期尚未建立：先提示新增學期 ──
+const semesterModalOpen = ref(false);
+/** 視窗開啟時要新增的學期（固定下來，新增成功後清單更新也不影響視窗） */
+const promptTerm = ref<{ year: number; seme: 1 | 2 } | null>(null);
+/** 本次已選擇略過新增的學期（同一學期不再重複詢問） */
+const skippedTermKeys = new Set<string>();
+/** 實際要匯入的學年學期：有填就用填的，否則與後端相同由開始日推算 */
+const importTerm = computed(() =>
+    importForm.school_year
+        ? { year: importForm.school_year, seme: importForm.school_seme }
+        : suggestedTerm.value,
+);
+const termKey = (term: { year: number; seme: 1 | 2 }) =>
+    `${term.year}-${term.seme}`;
+const missingTerm = computed(() => {
+    const term = importTerm.value;
+    if (!term) return null;
+    const exists = (props.semesters ?? []).some(
+        (item) =>
+            item.academic_year === term.year && item.semester === term.seme,
+    );
+    return exists ? null : term;
+});
+
+function onSemesterCreated() {
+    semesterModalOpen.value = false;
+    void previewImport();
+}
+
+function onSemesterSkipped() {
+    if (promptTerm.value) skippedTermKeys.add(termKey(promptTerm.value));
+    semesterModalOpen.value = false;
+    void previewImport();
+}
+
 async function handleImportAction() {
     importErrorMessage.value = '';
 
@@ -578,6 +627,18 @@ async function handleImportAction() {
         previewSchedules.value.length > 0
     ) {
         importPreviewModalOpen.value = true;
+        return;
+    }
+
+    // 日期未填等問題交給預覽處理；條件齊全且學期尚未建立時，先詢問是否新增
+    if (
+        importForm.start_date &&
+        importForm.end_date &&
+        missingTerm.value &&
+        !skippedTermKeys.has(termKey(missingTerm.value))
+    ) {
+        promptTerm.value = { ...missingTerm.value };
+        semesterModalOpen.value = true;
         return;
     }
 

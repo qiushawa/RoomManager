@@ -21,12 +21,17 @@
 
         <!-- Content -->
         <div class="max-h-[65vh] overflow-y-auto p-6">
+            <div v-if="formError" role="alert"
+                class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">
+                {{ formError }}
+            </div>
+
             <!-- 借用資訊 -->
             <div class="mb-6 grid grid-cols-2 gap-4">
                 <div>
                     <label class="mb-1 block text-xs font-bold text-gray-500">借用日期</label>
                     <div class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
-                        {{ selectedSlots.length > 0 ? selectedSlots[0].date.split('-').join('/') : '-' }}
+                        {{ dateRangeText }}
                     </div>
                 </div>
                 <div>
@@ -50,18 +55,16 @@
 
             <!-- 表單欄位 -->
             <div class="grid grid-cols-2 gap-4">
-                <FormInput v-model="localForm.name" label="姓名" placeholder="完整姓名" required />
-                <FormInput v-model="localForm.identity_code" label="學號/員工編號" placeholder="A0123456" required />
-                <FormInput v-model="localForm.email" type="email" label="Email" placeholder="請輸入常用郵件" required />
-                <FormInput v-model="localForm.phone" type="tel" label="電話" placeholder="請輸入聯絡電話" required />
-                <FormInput v-model="localForm.department" label="科系" placeholder="請輸入科系" />
-                <FormInput v-model="localForm.teacher" label="指導老師" placeholder="老師姓名" />
+                <FormInput v-model="localForm.name" :has-error="Boolean(errors.name)" :error-message="errors.name" label="姓名" placeholder="完整姓名" required />
+                <FormInput v-model="localForm.identity_code" :has-error="Boolean(errors.identity_code)" :error-message="errors.identity_code" label="學號/員工編號" placeholder="A0123456" required />
+                <FormInput v-model="localForm.email" :has-error="Boolean(errors.email)" :error-message="errors.email" type="email" label="Email" placeholder="請輸入常用郵件" required />
+                <FormInput v-model="localForm.phone" :has-error="Boolean(errors.phone)" :error-message="errors.phone" type="tel" label="電話" placeholder="請輸入聯絡電話" required />
+                <FormInput v-model="localForm.department" :has-error="Boolean(errors.department)" :error-message="errors.department" label="科系" placeholder="請輸入科系" />
+                <FormInput v-model="localForm.teacher" :has-error="Boolean(errors.teacher)" :error-message="errors.teacher" label="指導老師" placeholder="老師姓名" required />
             </div>
 
-            <p v-if="validationError" class="mt-3 text-sm text-red-500">{{ validationError }}</p>
-
             <div class="mt-4">
-                <FormTextarea v-model="localForm.reason" label="借用事由" placeholder="請填寫詳細事由..." :rows="3" required />
+                <FormTextarea v-model="localForm.reason" :has-error="Boolean(errors.reason)" :error-message="errors.reason" label="借用事由" placeholder="請填寫詳細事由..." :rows="3" required />
             </div>
         </div>
 
@@ -75,9 +78,9 @@
                     class="rounded-lg border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100">
                     取消
                 </button>
-                <button @click="handleSubmit"
-                    class="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-blue-700">
-                    送出申請
+                <button @click="handleSubmit" :disabled="processing"
+                    class="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-bold text-white shadow-md transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+                    {{ processing ? '送出中...' : '送出申請' }}
                 </button>
             </div>
         </div>
@@ -94,59 +97,67 @@
  * - 送出/取消按鈕
  *
  * @emits close - 關閉彈窗
- * @emits submit - 送出表單
+ * @emits submit - 送出表單（成功後由父層關閉；失敗時表單保持開啟並顯示錯誤）
  */
 import { BaseModal, FormInput, FormTextarea } from '@/components/ui';
 import { useSyncedApplicantForm } from '@/composables';
 import type { ApplicantForm, Room, SelectedSlot } from '@/types';
-import { ref } from 'vue';
+import type { ApplicantErrors, ApplicantField } from '@/utils/bookingRequest';
+import { computed, watch } from 'vue';
 
-const props = defineProps<{
-    /** 是否顯示彈窗 */
-    show: boolean;
-    /** 目標教室 */
-    targetRoom: Room | null;
-    /** 已選取的時段 */
-    selectedSlots: SelectedSlot[];
-    /** 表單資料 */
-    form: ApplicantForm;
-}>();
+const props = withDefaults(
+    defineProps<{
+        /** 是否顯示彈窗 */
+        show: boolean;
+        /** 目標教室 */
+        targetRoom: Room | null;
+        /** 已選取的時段 */
+        selectedSlots: SelectedSlot[];
+        /** 表單資料 */
+        form: ApplicantForm;
+        /** 各欄位錯誤（顯示在欄位下方） */
+        errors?: ApplicantErrors;
+        /** 與欄位無關的送出錯誤（顯示在表單上方） */
+        formError?: string;
+        /** 送出中 */
+        processing?: boolean;
+    }>(),
+    { errors: () => ({}), formError: '', processing: false },
+);
 
 const emit = defineEmits<{
     (e: 'close'): void;
     (e: 'submit', form: ApplicantForm): void;
     (e: 'update:form', value: ApplicantForm): void;
+    (e: 'clear-error', field: ApplicantField): void;
 }>();
 
 const { localForm } = useSyncedApplicantForm(props.form, (value) => {
     emit('update:form', value);
 });
 
-const validationError = ref('');
+// 修改欄位時清掉該欄位的錯誤
+watch(
+    () => ({ ...localForm }),
+    (now, before) => {
+        for (const field of Object.keys(now) as ApplicantField[]) {
+            if (now[field] !== before[field] && props.errors[field])
+                emit('clear-error', field);
+        }
+    },
+);
 
+/** 借用日期：單日顯示日期，跨日顯示「首日 – 末日（共 N 天）」 */
+const dateRangeText = computed(() => {
+    const dates = [...new Set(props.selectedSlots.map((slot) => slot.date))].sort();
+    if (dates.length === 0) return '-';
+    const format = (date: string) => date.split('-').join('/');
+    if (dates.length === 1) return format(dates[0]);
+    return `${format(dates[0])} – ${format(dates[dates.length - 1])}（共 ${dates.length} 天）`;
+});
+
+// 欄位檢查與送出由 useBookingFlow 處理；送出後表單保持開啟，成功才關閉
 const handleSubmit = () => {
-    // 關閉彈窗並送出表單資料
-    const errors = validate(localForm.identity_code);
-    if (errors) {
-        validationError.value = errors;
-        return;
-    }
-    validationError.value = '';
-    emit('close');
     emit('submit', localForm);
-};
-
-// 輸入格式檢查
-const validate = (value: string) => {
-    /*
-    檢查所有輸入欄位是否符合基本格式要求，並返回錯誤訊息（如果有的話
-    */
-    let errors: string = '';
-    // 學號/員工編號格式檢查（英文+數字，最多 8 碼）
-    if (!/^[A-Za-z0-9]{1,8}$/.test(value)) {
-        errors += '學號/員工編號僅可輸入英文與數字，且最多 8 碼\n';
-    }
-    // 預留
-    return errors;
 };
 </script>
