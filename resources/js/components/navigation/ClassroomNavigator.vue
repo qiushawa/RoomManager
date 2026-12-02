@@ -4,16 +4,11 @@
         
         <template #header>
             <div class="flex items-center gap-3 px-1">
-                <div class="relative">
-                    <img :src="logoImg" alt="Logo"
-                        class="h-9 w-9 rounded-xl object-cover shadow-lg ring-1 ring-white/25" />
-                    <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-slate-900 bg-emerald-400"></span>
-                </div>
                 <div class="min-w-0">
-                    <h2 class="truncate text-lg font-bold tracking-wide text-white">
+                    <h2 class="truncate text-xl leading-tight font-bold tracking-wide text-white">
                         教室借用系統
                     </h2>
-                    <p class="text-xs text-white/45 tracking-wider">v{{ appVersion }}</p>
+                    <p class="mt-1 truncate text-sm text-white/50">資訊工程系 · 短期借用</p>
                 </div>
             </div>
         </template>
@@ -90,33 +85,32 @@
                     </div>
                 </div>
             </div>
+
+            <!-- 次要連結：固定在教室清單下方 -->
+            <nav class="mt-auto flex flex-col gap-1 border-t border-white/10 pt-3" aria-label="其他">
+                <a :href="withBase('/guide')"
+                    class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-sm font-medium text-white/70 transition-all duration-150 hover:bg-white/10 hover:text-white">
+                    <svg class="h-3.5 w-3.5 shrink-0 text-white/50" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
+                    </svg>
+                    使用導覽
+                </a>
+                <a :href="withBase('/admin/login')"
+                    class="flex w-full items-center gap-2.5 rounded-lg px-3.5 py-2 text-sm font-medium text-white/70 transition-all duration-150 hover:bg-white/10 hover:text-white">
+                    <svg class="h-3.5 w-3.5 shrink-0 text-white/50" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    管理員登入
+                </a>
+            </nav>
         </div>
 
         <template #footer>
-            <div class="flex w-full flex-col items-center gap-2">
-                <div class="flex w-full items-center justify-center gap-1">
-                    <a :href="withBase('/guide')"
-                        class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white">
-                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M12 6v6l4 2m6-2a10 10 0 11-20 0 10 10 0 0120 0z" />
-                        </svg>
-                        使用導覽
-                    </a>
-                    <span class="h-3 w-px bg-white/15" aria-hidden="true"></span>
-                    <a :href="withBase('/admin/login')"
-                        class="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-white/70 transition-colors hover:bg-white/10 hover:text-white">
-                        <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                        </svg>
-                        管理員登入
-                    </a>
-                </div>
-                <p class="text-center text-[10px] leading-relaxed tracking-wide text-white/30">
-                    © 2026 國立虎尾科技大學<br />資訊工程系 系辦公室
-                </p>
-            </div>
+            <p class="text-center text-[10px] leading-relaxed tracking-wide text-white/30">
+                © 2026 國立虎尾科技大學<br />資訊工程系 系辦公室<br />v{{ appVersion }}
+            </p>
         </template>
     </SidebarBase>
 </template>
@@ -127,8 +121,6 @@ import { SidebarBase } from '@/layouts';
 import { withBase } from '@/utils';
 import type { Building, Room } from '@/types';
 import buildingBg from '@img/building-g3.png';
-import logoImg from '@img/2339815.jpg';
-
 const appVersion = __APP_VERSION__;
 
 const props = withDefaults(

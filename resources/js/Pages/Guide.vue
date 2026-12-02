@@ -12,24 +12,14 @@
             >
                 <template #header>
                     <div class="flex items-center gap-3 px-1">
-                        <div class="relative">
-                            <img
-                                :src="logoImg"
-                                alt="Logo"
-                                class="h-9 w-9 rounded-xl object-cover shadow-lg ring-1 ring-white/25"
-                            />
-                            <span
-                                class="absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border border-slate-900 bg-emerald-400"
-                            ></span>
-                        </div>
                         <div class="min-w-0">
                             <h2
-                                class="truncate text-lg font-bold tracking-wide text-white"
+                                class="truncate text-xl leading-tight font-bold tracking-wide text-white"
                             >
                                 教室借用系統
                             </h2>
-                            <p class="text-xs tracking-wider text-white/45">
-                                v{{ appVersion }}
+                            <p class="mt-1 truncate text-sm text-white/50">
+                                資訊工程系 · 短期借用
                             </p>
                         </div>
                     </div>
@@ -110,7 +100,9 @@
                     <p
                         class="text-center text-[10px] leading-relaxed tracking-wide text-white/30"
                     >
-                        © 2026 國立虎尾科技大學<br />資訊工程系 系辦公室
+                        © 2026 國立虎尾科技大學<br />資訊工程系 系辦公室<br />v{{
+                            appVersion
+                        }}
                     </p>
                 </template>
             </SidebarBase>
@@ -372,7 +364,6 @@
 import { API_ENDPOINTS } from '@/constants';
 import { AppLayout, SidebarBase } from '@/layouts';
 import type { BookingRules } from '@/types';
-import logoImg from '@img/2339815.jpg';
 import buildingBg from '@img/building-g3.png';
 import bookingFormImg from '@img/guide/booking-form.png';
 import selectRoomImg from '@img/guide/select-room.png';
