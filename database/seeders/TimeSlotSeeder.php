@@ -12,7 +12,8 @@ class TimeSlotSeeder extends Seeder
      */
     public function run(): void
     {
-        TimeSlot::factory()->createMany([
+        // 可重複執行：已存在的節次（依名稱）不重建、不覆蓋
+        $slots = [
             ['name' => '一', 'start_time' => '08:10', 'end_time' => '09:00'],
             ['name' => '二', 'start_time' => '09:10', 'end_time' => '10:00'],
             ['name' => '三', 'start_time' => '10:10', 'end_time' => '11:00'],
@@ -28,7 +29,10 @@ class TimeSlotSeeder extends Seeder
             ['name' => '十二', 'start_time' => '20:05', 'end_time' => '20:50'],
             ['name' => '十三', 'start_time' => '20:50', 'end_time' => '21:35'],
             ['name' => '十四', 'start_time' => '21:40', 'end_time' => '22:30'],
-        ]);
+        ];
 
+        foreach ($slots as $slot) {
+            TimeSlot::firstOrCreate(['name' => $slot['name']], $slot);
+        }
     }
 }

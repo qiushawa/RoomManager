@@ -13,13 +13,9 @@ class BlacklistReasonSeeder extends Seeder
      */
     public function run(): void
     {
-        BlacklistReason::factory()->createMany([
-            ['reason' => '大門未鎖上'],
-            ['reason' => '電源未關閉'],
-            ['reason' => '冷氣未關閉'],
-            ['reason' => '電燈未關閉'],
-            ['reason' => '未維持環境整潔'],
-            ['reason' => '設備損壞'],
-        ]);
+        // 可重複執行：已存在的原因不重建
+        foreach (['大門未鎖上', '電源未關閉', '冷氣未關閉', '電燈未關閉', '未維持環境整潔', '設備損壞'] as $reason) {
+            BlacklistReason::firstOrCreate(['reason' => $reason]);
+        }
     }
 }

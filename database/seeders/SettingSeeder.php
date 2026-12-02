@@ -26,7 +26,8 @@ class SettingSeeder extends Seeder
         ];
 
         foreach ($settings as $setting) {
-            \App\Models\Setting::updateOrCreate(
+            // 可重複執行：已存在的設定不覆蓋（避免蓋掉後台修改過的值）
+            \App\Models\Setting::firstOrCreate(
                 ['key' => $setting['key']],
                 $setting
             );
