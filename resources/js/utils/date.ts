@@ -53,9 +53,9 @@ export const formatTime = (time: string): string => {
  * 取得一週的日期資訊
  */
 export interface WeekDateInfo {
-    date: string;      // DD 格式
-    dayName: string;   // 日/一/二...
-    fullDate: string;  // YYYY-MM-DD 格式
+    date: string; // DD 格式
+    dayName: string; // 日/一/二...
+    fullDate: string; // YYYY-MM-DD 格式
 }
 
 export const getWeekDates = (baseDate: Date): WeekDateInfo[] => {

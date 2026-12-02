@@ -1,5 +1,5 @@
-import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
 interface UseTableFiltersOptions {
     route: string;
@@ -18,7 +18,8 @@ export function useTableFilters(options: UseTableFiltersOptions) {
         };
 
         if (options.includeStatus !== false) {
-            payload.status = filterStatus.value !== 'all' ? filterStatus.value : undefined;
+            payload.status =
+                filterStatus.value !== 'all' ? filterStatus.value : undefined;
         }
 
         router.get(options.route, payload, {

@@ -70,17 +70,23 @@
 
                         <!-- 佔用狀態格子 -->
                         <div
-                            v-else-if="getOccupiedStatus(day.fullDate, period.code) && !allowOccupiedSelection"
-                            class="group absolute inset-0 flex items-center justify-center text-xs text-white cursor-not-allowed z-10 hover:z-[60]"
+                            v-else-if="getOccupiedStatus(day.fullDate, period.code) && (!allowOccupiedSelection || isLockedCell(day.fullDate, period.code))"
+                            class="group absolute inset-0 z-10 flex items-center justify-center text-xs text-white hover:z-[60]"
                             :class="[
                                 getStatusClass(getOccupiedStatus(day.fullDate, period.code)),
-                                isHighlighted(day.fullDate, period.code) ? 'ring-2 ring-offset-1 ring-orange-500 animate-pulse-once' : ''
+                                isHighlighted(day.fullDate, period.code) ? 'ring-2 ring-offset-1 ring-orange-500 animate-pulse-once' : '',
+                                getLinks(getOccupiedItem(day.fullDate, period.code)).length ? 'cursor-pointer hover:brightness-110' : 'cursor-not-allowed',
                             ]"
+                            @click="openLinks(getOccupiedItem(day.fullDate, period.code))"
                         >
+                            <span v-if="isLockedCell(day.fullDate, period.code)" class="truncate px-1 text-[11px] leading-tight">
+                                {{ getItemTitle(getOccupiedItem(day.fullDate, period.code)) }}
+                            </span>
                             <!-- Hover 資訊預覽元件 -->
                             <OccupiedTooltip
                                 :item="getOccupiedItem(day.fullDate, period.code)"
                                 :show-below="pIndex < 3"
+                                :linkable="linkable"
                             />
                         </div>
 
@@ -103,6 +109,7 @@
                             <OccupiedTooltip
                                 :item="getOccupiedItem(day.fullDate, period.code)"
                                 :show-below="pIndex < 3"
+                                :linkable="linkable"
                             />
                         </div>
 
@@ -110,9 +117,11 @@
                         <label
                             v-else
                             :for="`slot-${day.fullDate}-${period.code}`"
-                            class="group absolute inset-0 flex cursor-pointer items-center justify-center select-none"
+                            class="group absolute inset-0 flex items-center justify-center select-none"
+                            :class="readonly && !getLinks(getHintItem(day.fullDate, period.code)).length ? 'cursor-default' : 'cursor-pointer'"
                             @mousedown.prevent="handleMouseDown(day, period)"
                             @mouseenter="handleMouseEnter(day, period)"
+                            @click="readonly && openLinks(getHintItem(day.fullDate, period.code))"
                             @dragstart="preventDragDefault"
                         >
                             <input
@@ -124,8 +133,28 @@
                                 aria-hidden="true"
                                 @change.prevent
                             />
+                            <!-- 非阻擋提示（例如長期借用表格中的短期借用）：淡色底＋天數，仍可選取 -->
+                            <template v-if="getHintItem(day.fullDate, period.code)">
+                                <div
+                                    class="pointer-events-none absolute inset-0 opacity-35"
+                                    :class="getStatusClass(getHintItem(day.fullDate, period.code)!.status)"
+                                ></div>
+                                <span
+                                    v-if="!isSelected(day.fullDate, period.code)"
+                                    class="pointer-events-none absolute right-1 top-0.5 text-[10px] font-medium tabular-nums"
+                                    :class="isDarkTheme ? 'text-slate-200' : 'text-gray-700'"
+                                >
+                                    {{ getHintItem(day.fullDate, period.code)!.remaining_count ?? '' }}
+                                </span>
+                                <OccupiedTooltip
+                                    :item="getHintItem(day.fullDate, period.code)"
+                                    :show-below="pIndex < 3"
+                                :linkable="linkable"
+                                />
+                            </template>
+
                             <div
-                                class="flex h-full w-full items-center justify-center transition-all duration-200"
+                                class="relative flex h-full w-full items-center justify-center transition-all duration-200"
                                 :class="
                                     isSelected(day.fullDate, period.code)
                                         ? 'bg-opacity-80 bg-success shadow-inner'
@@ -140,6 +169,7 @@
                             </div>
 
                             <div
+                                v-if="!readonly"
                                 class="pointer-events-none absolute inset-0 opacity-0 transition-opacity group-hover:opacity-30"
                                 :class="isDarkTheme ? 'bg-sky-700/30' : 'bg-blue-100'"
                             ></div>
@@ -161,7 +191,7 @@
  * - 高亮效果（用於顯示剛提交的時段）
  */
 import { useScheduleStatus } from '@/composables';
-import type { HighlightInfo, OccupiedData, OccupiedStatus, Period, SelectedSlot, WeekDate } from '@/types';
+import type { HighlightInfo, OccupiedData, OccupiedItem, OccupiedStatus, Period, RecordLink, SelectedSlot, WeekDate } from '@/types';
 import { formatHeaderDate, formatPeriodLabel, formatSlotLabel, formatTime } from '@/utils';
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import OccupiedTooltip from './OccupiedTooltip.vue';
@@ -180,9 +210,18 @@ const props = withDefaults(
         allowOccupiedSelection?: boolean;
         nonSelectablePeriodCodes?: string[];
         theme?: 'auto' | 'light' | 'dark';
+        /** 非阻擋的佔用提示，格子仍可選取 */
+        hintData?: OccupiedData;
+        /** 唯讀：只顯示選取與佔用狀態，不可點選或拖曳 */
+        readonly?: boolean;
+        /** 後台：佔用格帶有 links 時可點選開啟該紀錄（觸發 open-links） */
+        linkable?: boolean;
     }>(),
     {
+        readonly: false,
+        linkable: false,
         occupiedData: () => ({}),
+        hintData: () => ({}),
         modelValue: () => [],
         highlightInfo: null,
         showHeaderDate: true,
@@ -198,7 +237,15 @@ const props = withDefaults(
 const emit = defineEmits<{
     (e: 'update:modelValue', value: SelectedSlot[]): void;
     (e: 'occupied-click', payload: { date: string; period: string; item: unknown }): void;
+    (e: 'open-links', links: RecordLink[]): void;
 }>();
+
+const getLinks = (item: unknown): RecordLink[] => (props.linkable ? (asOccupiedItem(item)?.links ?? []) : []);
+
+const openLinks = (item: unknown) => {
+    const links = getLinks(item);
+    if (links.length) emit('open-links', links);
+};
 
 const {
     getOccupiedItem,
@@ -228,6 +275,20 @@ const nonSelectablePeriodCodeSet = computed(() => new Set(props.nonSelectablePer
 const isNonSelectablePeriod = (periodCode: string): boolean => nonSelectablePeriodCodeSet.value.has(periodCode);
 
 const getStatusClass = (status: OccupiedStatus | null): string => getStatusClassByStatus(status);
+
+const asOccupiedItem = (item: unknown): OccupiedItem | null =>
+    item && typeof item === 'object' ? (item as OccupiedItem) : null;
+
+const isLockedCell = (date: string, period: string): boolean =>
+    asOccupiedItem(getOccupiedItem(date, period))?.locked === true;
+
+const getItemTitle = (item: unknown): string => asOccupiedItem(item)?.title ?? '';
+
+const getHintItem = (date: string, period: string): OccupiedItem | null => {
+    const raw = props.hintData?.[date]?.[period];
+    if (!raw) return null;
+    return typeof raw === 'string' ? { status: raw as OccupiedStatus } : raw;
+};
 
 const getOccupiedMarker = (item: unknown, status: OccupiedStatus | null): string => {
     const itemData = item && typeof item === 'object' ? (item as { marker?: string; remaining_count?: number }) : null;
@@ -279,7 +340,7 @@ const currentDragDate = ref('');
 const preventDragDefault = (e: DragEvent) => e.preventDefault();
 
 const handleMouseDown = (day: WeekDate, period: Period) => {
-    if (isNonSelectablePeriod(period.code)) {
+    if (props.readonly || isNonSelectablePeriod(period.code)) {
         return;
     }
 

@@ -2,174 +2,113 @@
     <Head title="長期借用管理 | Admin" />
     <AdminLayout title="長期借用管理">
         <div class="admin-page-container">
+            <!-- 分頁 -->
+            <div class="flex items-center gap-2">
+                <AdminStatusTabs
+                    :tabs="pageTabs"
+                    :model-value="activeMode"
+                    @select="
+                        (value: string) =>
+                            (activeMode = value as LongTermPageTab)
+                    "
+                />
+            </div>
+
             <p
                 v-if="$page.props.flash?.success"
-                class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-400"
+                class="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-[0.8125rem]"
+                :class="TONE_CLASSES.success"
+                role="status"
             >
                 {{ $page.props.flash.success }}
             </p>
 
-            <div class="flex gap-1 border-b border-a-border-2">
-                <button
-                    type="button"
-                    class="-mb-px border-b-2 px-5 py-2.5 text-sm font-medium transition-colors"
-                    :class="activeMode === 'manual' ? 'border-primary text-primary' : 'border-transparent text-a-text-muted hover:text-a-text'"
-                    @click="activeMode = 'manual'"
-                >
-                    手動新增
-                </button>
-                <button
-                    type="button"
-                    class="-mb-px border-b-2 px-5 py-2.5 text-sm font-medium transition-colors"
-                    :class="activeMode === 'import' ? 'border-primary text-primary' : 'border-transparent text-a-text-muted hover:text-a-text'"
-                    @click="activeMode = 'import'"
-                >
-                    教室課表匯入
-                </button>
-                <button
-                    type="button"
-                    class="-mb-px border-b-2 px-5 py-2.5 text-sm font-medium transition-colors"
-                    :class="activeMode === 'records' ? 'border-primary text-primary' : 'border-transparent text-a-text-muted hover:text-a-text'"
-                    @click="activeMode = 'records'"
-                >
-                    已儲存記錄
-                </button>
-            </div>
+            <!-- ── 手動新增 ── -->
+            <section
+                v-if="activeMode === 'manual'"
+                class="admin-panel overflow-visible"
+            >
+                <form @submit.prevent="handleManualSubmit">
+                    <div
+                        v-if="manualForm.errors.periods || manualConflictError"
+                        class="flex items-start gap-2 border-b px-4 py-2 text-[0.8125rem]"
+                        :class="
+                            TONE_CLASSES[
+                                manualForm.errors.periods ? 'danger' : 'warning'
+                            ]
+                        "
+                        role="alert"
+                    >
+                        {{ manualForm.errors.periods || manualConflictError }}
+                    </div>
 
-            <section v-if="activeMode === 'manual'" class="flex flex-col gap-8">
-                <div class="rounded-2xl border border-a-border-card bg-a-surface p-6 sm:p-8 shadow-sm">
-                    <form class="space-y-8" @submit.prevent="handleManualSubmit">
-                        <div
-                            v-if="manualForm.errors.semester || manualForm.errors.periods"
-                            class="rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-500"
+                    <LongTermFormFields
+                        v-model:classroom-id="manualForm.classroom_id"
+                        v-model:start-date="manualForm.start_date"
+                        v-model:end-date="manualForm.end_date"
+                        v-model:teacher-name="manualForm.teacher_name"
+                        v-model:course-name="manualForm.course_name"
+                        :classrooms="classrooms"
+                        :errors="manualForm.errors"
+                        id-prefix="lt-manual"
+                        quick-range-label="帶入至課表結束日"
+                        :quick-range-disabled="!props.teachingEndDate"
+                        @quick-range="applyQuickDateRange"
+                    />
+
+                    <!-- 選教室後即顯示該區間每週已佔用的節次 -->
+                    <LongTermSlotPicker
+                        :week-dates="manualWeekDates"
+                        :periods="manualGridPeriods"
+                        :occupied-data="manualGridOccupiedData"
+                        :hint-data="occupancy.hintData.value"
+                        :model-value="manualSelectedSlots"
+                        :status-text="occupancyStatusText"
+                        :status-error="Boolean(occupancy.error.value)"
+                        @update:model-value="handleManualScheduleChange"
+                        @occupied-click="handleManualOccupiedClick"
+                    />
+
+                    <!-- 底部操作列 -->
+                    <div
+                        class="flex items-center gap-3 border-t border-a-border bg-a-bg px-4 py-3"
+                    >
+                        <span
+                            class="flex items-center gap-2 text-xs text-a-text-muted"
                         >
-                            {{ manualForm.errors.semester || manualForm.errors.periods }}
-                        </div>
-
-                        <fieldset class="space-y-5">
-                            <legend class="w-full border-b border-a-divider pb-2 text-xs font-medium uppercase tracking-widest text-a-text-muted">
-                                基本資訊
-                            </legend>
-                            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                                <div>
-                                    <label class="mb-2 block text-sm font-medium text-a-text-body">指導老師</label>
-                                    <input
-                                        v-model.trim="manualForm.teacher_name"
-                                        type="text"
-                                        class="w-full rounded-xl border border-a-border-2 bg-transparent px-4 py-2.5 text-sm text-a-text-body transition focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                    />
-                                    <p v-if="manualForm.errors.teacher_name" class="mt-1 text-xs text-red-400">
-                                        {{ manualForm.errors.teacher_name }}
-                                    </p>
-                                </div>
-                                <div>
-                                    <label class="mb-2 block text-sm font-medium text-a-text-body">課程名稱</label>
-                                    <input
-                                        v-model.trim="manualForm.course_name"
-                                        type="text"
-                                        class="w-full rounded-xl border border-a-border-2 bg-transparent px-4 py-2.5 text-sm text-a-text-body transition focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-                                    />
-                                    <p v-if="manualForm.errors.course_name" class="mt-1 text-xs text-red-400">
-                                        {{ manualForm.errors.course_name }}
-                                    </p>
-                                </div>
-                            </div>
-                        </fieldset>
-
-                        <fieldset class="space-y-5">
-                            <legend class="w-full border-b border-a-divider pb-2 text-xs font-medium uppercase tracking-widest text-a-text-muted">
-                                借用時段
-                            </legend>
-
-                            <div class="grid grid-cols-1 gap-5 sm:grid-cols-[minmax(160px,220px)_1fr_1fr]">
-                                <div>
-                                    <label class="mb-2 block text-sm font-medium text-a-text-body">教室</label>
-                                    <select
-                                        v-model="manualForm.classroom_id"
-                                        class="w-full rounded-xl border border-a-border-2 bg-a-surface px-4 py-2.5 text-sm text-a-text-body outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
-                                    >
-                                        <option value="">請選擇教室</option>
-                                        <option v-for="room in classrooms" :key="room.id" :value="room.id">
-                                            {{ room.code }} - {{ room.name }}
-                                        </option>
-                                    </select>
-                                    <p v-if="manualForm.errors.classroom_id" class="mt-1 text-xs text-red-400">
-                                        {{ manualForm.errors.classroom_id }}
-                                    </p>
-                                </div>
-                                <div>
-                                    <label class="mb-2 block text-sm font-medium text-a-text-body">開始日期</label>
-                                    <input
-                                        v-model="manualForm.start_date"
-                                        type="date"
-                                        class="w-full rounded-xl border border-a-border-2 bg-a-surface px-3 py-2.5 text-sm text-a-text-body outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
-                                    />
-                                    <p v-if="manualForm.errors.start_date" class="mt-1 text-xs text-red-400">
-                                        {{ manualForm.errors.start_date }}
-                                    </p>
-                                </div>
-                                <div>
-                                    <div class="mb-2 flex items-center justify-between">
-                                        <label class="text-sm font-medium text-a-text-body">結束日期</label>
-                                        <button
-                                            type="button"
-                                            :disabled="!props.semesterEndDate"
-                                            class="text-xs font-medium text-primary hover:underline disabled:text-a-text-muted disabled:no-underline"
-                                            @click="applyQuickDateRange"
-                                        >
-                                            帶入至學期末
-                                        </button>
-                                    </div>
-                                    <input
-                                        v-model="manualForm.end_date"
-                                        type="date"
-                                        class="w-full rounded-xl border border-a-border-2 bg-a-surface px-3 py-2.5 text-sm text-a-text-body outline-none transition focus:border-primary focus:ring-1 focus:ring-primary"
-                                    />
-                                    <p v-if="manualForm.errors.end_date" class="mt-1 text-xs text-red-400">
-                                        {{ manualForm.errors.end_date }}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div>
-                                <label class="mb-3 block text-sm font-medium text-a-text-body">節次選取</label>
-                                <div class="overflow-visible rounded-xl border border-a-border-2 bg-a-surface p-3 shadow-sm">
-                                    <ScheduleGrid
-                                        :week-dates="manualWeekDates"
-                                        :periods="manualGridPeriods"
-                                        :occupied-data="manualConflictOccupiedData"
-                                        :model-value="manualSelectedSlots"
-                                        :show-header-date="false"
-                                        :allow-cross-date-selection="true"
-                                        :allow-occupied-selection="true"
-                                        :show-period-time="false"
-                                        period-column-width-class="w-16"
-                                        :theme="adminScheduleGridTheme"
-                                        @update:model-value="handleManualScheduleChange"
-                                        @occupied-click="handleManualOccupiedClick"
-                                    />
-                                </div>
-                                <p v-if="manualForm.errors.periods" class="mt-2 text-xs text-red-400">
-                                    {{ manualForm.errors.periods }}
-                                </p>
-                            </div>
-                        </fieldset>
-
-                        <div class="flex items-center justify-between border-t border-a-divider pt-6">
-                            <div class="flex items-center gap-2 text-sm">
-                                <span class="h-2 w-2 rounded-full transition-colors" :class="manualConflictLoading ? 'animate-pulse bg-primary' : 'bg-a-text-muted/40'" />
-                                <span class="text-a-text-muted">{{ manualConflictLoading ? '衝突檢查中…' : '尚未檢查' }}</span>
-                            </div>
-                            <button
-                                type="submit"
-                                :disabled="!canSubmitManual || manualForm.processing"
-                                class="inline-flex items-center gap-2 rounded-xl bg-primary px-8 py-3 text-sm font-bold text-white shadow-md transition-all hover:bg-primary/90 hover:shadow-lg disabled:cursor-not-allowed disabled:bg-a-divider disabled:text-a-text-muted"
+                            <LoaderCircle
+                                v-if="manualConflictLoading"
+                                class="h-3.5 w-3.5 animate-spin"
+                                aria-hidden="true"
+                            />
+                            <template v-if="manualConflictLoading"
+                                >衝突檢查中…</template
                             >
-                                {{ manualForm.processing ? '處理中…' : '確認新增記錄' }}
-                            </button>
-                        </div>
-                    </form>
-                </div>
+                            <template v-else>
+                                已選
+                                <span
+                                    class="admin-num font-medium text-a-text-body"
+                                    >{{ manualSelectedSlots.length }}</span
+                                >
+                                格，送出時自動檢查衝突
+                            </template>
+                        </span>
+                        <button
+                            type="submit"
+                            :disabled="
+                                !canSubmitManual || manualForm.processing
+                            "
+                            class="admin-btn admin-btn--lg admin-btn--primary ml-auto"
+                        >
+                            <LoaderCircle
+                                v-if="manualForm.processing"
+                                class="h-3.5 w-3.5 animate-spin"
+                                aria-hidden="true"
+                            />
+                            {{ manualForm.processing ? '處理中…' : '確認新增' }}
+                        </button>
+                    </div>
+                </form>
 
                 <ConflictActionModal
                     :show="conflictActionModalOpen"
@@ -182,59 +121,75 @@
                 />
             </section>
 
-            <section v-else-if="activeMode === 'records'" class="rounded-2xl border border-a-border-card bg-a-surface p-6 sm:p-8 shadow-sm">
-                <div class="mb-5 border-b border-a-divider pb-4">
-                    <h3 class="text-base font-bold text-a-text">已儲存記錄</h3>
-                    <p class="mt-1 text-sm text-a-text-muted">可在此檢視與撤回本學期手動新增的長期借用。</p>
-                </div>
-                <ManualRecordList :manual-records="manualRecords" @revoke="revokeManualRecord" />
-            </section>
-
+            <!-- ── 課表匯入 ── -->
             <LongTermImportSection
                 v-else-if="activeMode === 'import'"
                 :classrooms="classrooms"
                 :building-options="buildingOptions"
+                :imported-course-ranges="importedCourseRanges"
+                :time-slots="timeSlots"
+                :semesters="semesters"
+            />
+
+            <!-- ── 借用紀錄（手動新增＋課表匯入） ── -->
+            <LongTermRecordsSection
+                v-else
+                :building-options="buildingOptions"
+                :classrooms="classrooms"
+                :time-slots="timeSlots"
             />
         </div>
     </AdminLayout>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { AdminStatusTabs } from '@/components/admin/filters';
+import {
+    ConflictActionModal,
+    LongTermFormFields,
+    LongTermImportSection,
+    LongTermRecordsSection,
+    LongTermSlotPicker,
+} from '@/components/admin/long-term-borrowing';
+import { useLongTermOccupancy } from '@/composables/useLongTermOccupancy';
+import { TONE_CLASSES } from '@/constants/bookingWorkspace';
+import {
+    LONG_TERM_PAGE_TABS,
+    type LongTermPageTab,
+} from '@/constants/longTermRecords';
 import { AdminLayout } from '@/layouts';
-import { Head, useForm, router } from '@inertiajs/vue3';
-import { ScheduleGrid } from '@/components';
-import { useAdminTheme } from '@/composables';
-import { ConflictActionModal, LongTermImportSection, ManualRecordList } from '@/components/admin';
 import type {
     BuildingOption,
     ClassroomOption,
-    ImportConfig,
+    ImportedCourseRange,
     ManualConflictItem,
     ManualConflictKind,
     ManualConflictSummary,
     ManualFormData,
-    ManualRecord,
     OccupiedData,
     Period,
     SelectedSlot,
+    SemesterTerm,
     SlotResolutionAction,
     TimeSlotOption,
     WeekDate,
 } from '@/types';
 import { formatDateToYYYYMMDD, withBase } from '@/utils';
+import { buildLongTermGridPeriods } from '@/utils/longTermGrid';
+import { Head, useForm } from '@inertiajs/vue3';
+import { LoaderCircle } from 'lucide-vue-next';
+import { computed, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{
     classrooms: ClassroomOption[];
     buildingOptions: BuildingOption[];
     timeSlots: TimeSlotOption[];
-    manualRecords: ManualRecord[];
-    semesterEndDate: string | null;
-    importConfig: ImportConfig;
+    /** 目前（或即將開始）的匯入課表最晚結束日，供「帶入至課表結束日」使用；與學期無關 */
+    teachingEndDate: string | null;
+    importedCourseRanges: ImportedCourseRange[];
+    /** 已建立的學期（匯入的學期尚未建立時提示新增） */
+    semesters: SemesterTerm[];
 }>();
-
-const { isDark } = useAdminTheme();
-const adminScheduleGridTheme = computed<'light' | 'dark'>(() => (isDark.value ? 'dark' : 'light'));
 
 // ── 常數 ──────────────────────────────────────────────
 const WEEKDAY_NAME_MAP: Record<number, string> = {
@@ -295,7 +250,17 @@ interface ManualDraftPayload {
 }
 
 // ── 狀態 ──────────────────────────────────────────────
-const activeMode = ref<'manual' | 'import' | 'records'>('manual');
+// 從其他頁面的節次表跳轉過來時（?tab=records&record=…）直接顯示借用紀錄
+const initialTab = new URLSearchParams(window.location.search).get('tab');
+const activeMode = ref<LongTermPageTab>(
+    LONG_TERM_PAGE_TABS.some((tab) => tab.value === initialTab)
+        ? (initialTab as LongTermPageTab)
+        : 'manual',
+);
+const pageTabs = LONG_TERM_PAGE_TABS.map((tab) => ({
+    label: tab.label,
+    value: tab.value,
+}));
 
 // ── 手動表單 ──────────────────────────────────────────
 const manualForm = useForm<ManualFormData>({
@@ -319,22 +284,10 @@ const conflictActionModalOpen = ref(false);
 const activeConflictSlot = ref<ActiveConflictSlot | null>(null);
 const isRestoringDraft = ref(false);
 
-const manualGridPeriods = computed<Period[]>(() => {
-    let nonLunchOrder = 0;
-
-    return props.timeSlots.map((slot, index) => {
-        const isLunch = slot.name === '午休';
-        if (!isLunch) {
-            nonLunchOrder += 1;
-        }
-
-        return {
-            id: slot.id,
-            code: String(index + 1),
-            label: isLunch ? '午休' : String(nonLunchOrder),
-        };
-    });
-});
+// 節次代碼（code）維持 1..N 供後端對應；顯示名稱沿用時段名稱，與主頁借用表格相同（第一節、中午午休…）
+const manualGridPeriods = computed<Period[]>(() =>
+    buildLongTermGridPeriods(props.timeSlots),
+);
 
 const manualPeriodDisplayLabelByCode = computed<Record<number, string>>(() => {
     const map: Record<number, string> = {};
@@ -370,9 +323,9 @@ const manualWeekDates = computed<WeekDate[]>(() => {
 });
 
 function applyQuickDateRange() {
-    if (!props.semesterEndDate) return;
+    if (!props.teachingEndDate) return;
     const today = formatDateToYYYYMMDD(new Date());
-    const end = props.semesterEndDate >= today ? props.semesterEndDate : today;
+    const end = props.teachingEndDate >= today ? props.teachingEndDate : today;
     manualForm.start_date = today;
     manualForm.end_date = end;
 }
@@ -383,7 +336,11 @@ function isoWeekdayFromDateString(dateString: string): number | null {
     const month = Number(monthText);
     const day = Number(dayText);
 
-    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) {
+    if (
+        !Number.isFinite(year) ||
+        !Number.isFinite(month) ||
+        !Number.isFinite(day)
+    ) {
         return null;
     }
 
@@ -428,7 +385,11 @@ function toCellKey(date: string, period: number): string {
     return `${date}|${period}`;
 }
 
-function buildShortTermConflictResolutionKey(slotKey: string, bookingDateId: number, timeSlotId: number): string {
+function buildShortTermConflictResolutionKey(
+    slotKey: string,
+    bookingDateId: number,
+    timeSlotId: number,
+): string {
     return `${slotKey}|bd:${bookingDateId}|ts:${timeSlotId}`;
 }
 
@@ -447,19 +408,28 @@ const conflictKindBySlot = computed<Record<string, ManualConflictKind>>(() => {
     const mapped: Record<string, ManualConflictKind> = {};
 
     manualConflicts.value.forEach((item) => {
-        const weekdays = item.conflict_kind === 'schedule'
-            ? [item.day_of_week]
-            : Array.from(new Set(
-                item.conflict_dates
-                    .map((date) => isoWeekdayFromDateString(date))
-                    .filter((weekday): weekday is number => !!weekday),
-            ));
+        const weekdays =
+            item.conflict_kind === 'schedule'
+                ? [item.day_of_week]
+                : Array.from(
+                      new Set(
+                          item.conflict_dates
+                              .map((date) => isoWeekdayFromDateString(date))
+                              .filter(
+                                  (weekday): weekday is number => !!weekday,
+                              ),
+                      ),
+                  );
 
         weekdays.forEach((weekday) => {
             item.overlap_periods.forEach((period) => {
                 const key = toSlotKey(weekday, period);
                 const currentKind = mapped[key];
-                if (!currentKind || slotKindPriority[item.conflict_kind] > slotKindPriority[currentKind]) {
+                if (
+                    !currentKind ||
+                    slotKindPriority[item.conflict_kind] >
+                        slotKindPriority[currentKind]
+                ) {
                     mapped[key] = item.conflict_kind;
                 }
             });
@@ -469,16 +439,20 @@ const conflictKindBySlot = computed<Record<string, ManualConflictKind>>(() => {
     return mapped;
 });
 
-const selectedSlotKeySet = computed<Set<string>>(() => new Set(
-    manualSelectedSlots.value
-        .map((slot) => {
-            const weekday = isoWeekdayFromDateString(slot.date);
-            const period = Number(slot.period);
-            if (!weekday || !Number.isFinite(period) || period <= 0) return null;
-            return toSlotKey(weekday, period);
-        })
-        .filter((slotKey): slotKey is string => !!slotKey),
-));
+const selectedSlotKeySet = computed<Set<string>>(
+    () =>
+        new Set(
+            manualSelectedSlots.value
+                .map((slot) => {
+                    const weekday = isoWeekdayFromDateString(slot.date);
+                    const period = Number(slot.period);
+                    if (!weekday || !Number.isFinite(period) || period <= 0)
+                        return null;
+                    return toSlotKey(weekday, period);
+                })
+                .filter((slotKey): slotKey is string => !!slotKey),
+        ),
+);
 
 const shortTermConflictEntries = computed<ShortTermConflictEntry[]>(() => {
     const entries: ShortTermConflictEntry[] = [];
@@ -493,14 +467,19 @@ const shortTermConflictEntries = computed<ShortTermConflictEntry[]>(() => {
     });
 
     manualConflicts.value.forEach((item) => {
-        if (item.conflict_kind !== 'short_term_pending' && item.conflict_kind !== 'short_term_approved') {
+        if (
+            item.conflict_kind !== 'short_term_pending' &&
+            item.conflict_kind !== 'short_term_approved'
+        ) {
             return;
         }
 
         const typeText = conflictTypeText(item.conflict_kind);
         const counterpart = item.applicant_name || item.teacher_name || '—';
 
-        const conflictSlots = Array.isArray(item.conflict_slots) ? item.conflict_slots : [];
+        const conflictSlots = Array.isArray(item.conflict_slots)
+            ? item.conflict_slots
+            : [];
         conflictSlots.forEach((slot) => {
             const period = Number(slot.period);
             const dayOfWeek = Number(slot.day_of_week);
@@ -508,7 +487,8 @@ const shortTermConflictEntries = computed<ShortTermConflictEntry[]>(() => {
             const bookingDateId = Number(slot.booking_date_id);
             const timeSlotId = Number(slot.time_slot_id);
             if (!Number.isFinite(period) || period <= 0) return;
-            if (!Number.isFinite(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7) return;
+            if (!Number.isFinite(dayOfWeek) || dayOfWeek < 1 || dayOfWeek > 7)
+                return;
             if (!conflictDate) return;
             if (!Number.isFinite(bookingDateId) || bookingDateId <= 0) return;
             if (!Number.isFinite(timeSlotId) || timeSlotId <= 0) return;
@@ -527,9 +507,15 @@ const shortTermConflictEntries = computed<ShortTermConflictEntry[]>(() => {
                 period,
                 dayOfWeek,
                 slotKey,
-                conflictKey: buildShortTermConflictResolutionKey(slotKey, bookingDateId, timeSlotId),
+                conflictKey: buildShortTermConflictResolutionKey(
+                    slotKey,
+                    bookingDateId,
+                    timeSlotId,
+                ),
                 bookingId: Number(item.booking_id ?? 0),
-                kind: item.conflict_kind as 'short_term_pending' | 'short_term_approved',
+                kind: item.conflict_kind as
+                    | 'short_term_pending'
+                    | 'short_term_approved',
                 typeText,
                 counterpart,
             });
@@ -539,35 +525,45 @@ const shortTermConflictEntries = computed<ShortTermConflictEntry[]>(() => {
     return entries;
 });
 
-const shortTermQueueByCell = computed<Record<string, ShortTermConflictEntry[]>>(() => {
-    const grouped: Record<string, ShortTermConflictEntry[]> = {};
+const shortTermQueueByCell = computed<Record<string, ShortTermConflictEntry[]>>(
+    () => {
+        const grouped: Record<string, ShortTermConflictEntry[]> = {};
 
-    shortTermConflictEntries.value.forEach((entry) => {
-        const action = slotResolutionMap.value[entry.conflictKey] ?? slotResolutionMap.value[entry.slotKey];
-        if (isResolvedActionForKind(entry.kind, action)) {
-            return;
-        }
+        shortTermConflictEntries.value.forEach((entry) => {
+            const action =
+                slotResolutionMap.value[entry.conflictKey] ??
+                slotResolutionMap.value[entry.slotKey];
+            if (isResolvedActionForKind(entry.kind, action)) {
+                return;
+            }
 
-        const cellKey = toCellKey(entry.date, entry.period);
-        if (!grouped[cellKey]) grouped[cellKey] = [];
-        grouped[cellKey].push(entry);
-    });
-
-    Object.values(grouped).forEach((queue) => {
-        queue.sort((a, b) => {
-            if (a.conflictDate === b.conflictDate) return 0;
-            return a.conflictDate < b.conflictDate ? -1 : 1;
+            const cellKey = toCellKey(entry.date, entry.period);
+            if (!grouped[cellKey]) grouped[cellKey] = [];
+            grouped[cellKey].push(entry);
         });
-    });
 
-    return grouped;
-});
+        Object.values(grouped).forEach((queue) => {
+            queue.sort((a, b) => {
+                if (a.conflictDate === b.conflictDate) return 0;
+                return a.conflictDate < b.conflictDate ? -1 : 1;
+            });
+        });
 
-function isResolvedActionForKind(kind: ManualConflictKind, action: SlotResolutionAction | undefined): boolean {
+        return grouped;
+    },
+);
+
+function isResolvedActionForKind(
+    kind: ManualConflictKind,
+    action: SlotResolutionAction | undefined,
+): boolean {
     if (!action) return false;
     if (kind === 'schedule') return action === 'cancel_slot';
-    if (kind === 'short_term_pending') return action === 'reject_and_override' || action === 'review_pending';
-    return action === 'defer_to_short_term' || action === 'override_with_long_term';
+    if (kind === 'short_term_pending')
+        return action === 'reject_and_override' || action === 'review_pending';
+    return (
+        action === 'defer_to_short_term' || action === 'override_with_long_term'
+    );
 }
 
 const unresolvedConflictSlots = computed<string[]>(() => {
@@ -585,7 +581,9 @@ const unresolvedConflictSlots = computed<string[]>(() => {
     });
 
     shortTermConflictEntries.value.forEach((entry) => {
-        const action = slotResolutionMap.value[entry.conflictKey] ?? slotResolutionMap.value[entry.slotKey];
+        const action =
+            slotResolutionMap.value[entry.conflictKey] ??
+            slotResolutionMap.value[entry.slotKey];
         if (!action || !isResolvedActionForKind(entry.kind, action)) {
             unresolvedSlotKeys.add(`${entry.slotKey}|${entry.conflictKey}`);
         }
@@ -611,10 +609,16 @@ function restoreManualDraft() {
             : [...FULL_WEEK_DAYS];
         manualForm.start_date = draft.manualForm.start_date;
         manualForm.end_date = draft.manualForm.end_date;
-        manualForm.periods = Array.isArray(draft.manualForm.periods) ? draft.manualForm.periods : [];
-        manualSelectedSlots.value = Array.isArray(draft.manualSelectedSlots) ? draft.manualSelectedSlots : [];
+        manualForm.periods = Array.isArray(draft.manualForm.periods)
+            ? draft.manualForm.periods
+            : [];
+        manualSelectedSlots.value = Array.isArray(draft.manualSelectedSlots)
+            ? draft.manualSelectedSlots
+            : [];
         slotResolutionMap.value = draft.slotResolutionMap ?? {};
-        manualConflicts.value = Array.isArray(draft.manualConflicts) ? draft.manualConflicts : [];
+        manualConflicts.value = Array.isArray(draft.manualConflicts)
+            ? draft.manualConflicts
+            : [];
         manualConflictSummary.value = draft.manualConflictSummary ?? null;
         manualConflictError.value = '已還原未完成的申請草稿。';
     } catch {
@@ -643,7 +647,10 @@ function saveManualDraft() {
         manualConflictSummary: manualConflictSummary.value,
     };
 
-    window.localStorage.setItem(MANUAL_LONG_TERM_DRAFT_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(
+        MANUAL_LONG_TERM_DRAFT_KEY,
+        JSON.stringify(payload),
+    );
 }
 
 function clearManualDraft() {
@@ -662,15 +669,30 @@ function handleManualOccupiedClick(payload: OccupiedClickPayload) {
     if (!dayOfWeek || !Number.isFinite(period) || period <= 0) return;
 
     const slotKey = toSlotKey(dayOfWeek, period);
-    const item = payload.item as { status?: string; conflict_key?: string } | string | null | undefined;
-    const clickedStatus = typeof item === 'string'
-        ? item
-        : (item && typeof item === 'object' ? item.status ?? null : null);
-    const kind = conflictKindFromOccupiedStatus(clickedStatus) ?? conflictKindBySlot.value[slotKey];
+    const item = payload.item as
+        | { status?: string; conflict_key?: string }
+        | string
+        | null
+        | undefined;
+    const clickedStatus =
+        typeof item === 'string'
+            ? item
+            : item && typeof item === 'object'
+              ? (item.status ?? null)
+              : null;
+    const kind =
+        conflictKindFromOccupiedStatus(clickedStatus) ??
+        conflictKindBySlot.value[slotKey];
     if (!kind) return;
 
-    const conflictKey = item && typeof item === 'object' ? (item.conflict_key ?? undefined) : undefined;
-    const bookingId = item && typeof item === 'object' ? Number((item as { booking_id?: number }).booking_id ?? 0) : 0;
+    const conflictKey =
+        item && typeof item === 'object'
+            ? (item.conflict_key ?? undefined)
+            : undefined;
+    const bookingId =
+        item && typeof item === 'object'
+            ? Number((item as { booking_id?: number }).booking_id ?? 0)
+            : 0;
 
     activeConflictSlot.value = {
         slotKey,
@@ -695,7 +717,11 @@ async function applyConflictAction(action: SlotResolutionAction) {
     if (action === 'review_pending') {
         if ((slot.bookingId ?? 0) > 0) {
             shortTermConflictEntries.value
-                .filter((entry) => entry.kind === 'short_term_pending' && entry.bookingId === slot.bookingId)
+                .filter(
+                    (entry) =>
+                        entry.kind === 'short_term_pending' &&
+                        entry.bookingId === slot.bookingId,
+                )
                 .forEach((entry) => {
                     slotResolutionMap.value[entry.conflictKey] = action;
                 });
@@ -705,7 +731,9 @@ async function applyConflictAction(action: SlotResolutionAction) {
         }
         saveManualDraft();
         closeConflictActionModal();
-        window.location.href = withBase('/admin/reviews?from=long-term-borrowing');
+        window.location.href = withBase(
+            '/admin/reviews?from=long-term-borrowing',
+        );
         return;
     }
 
@@ -731,25 +759,30 @@ async function applyConflictAction(action: SlotResolutionAction) {
         return;
     }
 
-    if (action === 'reject_and_override' || action === 'override_with_long_term') {
+    if (
+        action === 'reject_and_override' ||
+        action === 'override_with_long_term'
+    ) {
         const bookingId = Number(slot.bookingId ?? 0);
         if (!Number.isFinite(bookingId) || bookingId <= 0) {
-            manualConflictError.value = '缺少短期借用識別資訊，請重新整理後再試。';
+            manualConflictError.value =
+                '缺少短期借用識別資訊，請重新整理後再試。';
             return;
         }
 
-        const actionLabel = action === 'reject_and_override'
-            ? '直接覆蓋並拒絕'
-            : '該節讓給長期借用';
+        const actionLabel =
+            action === 'reject_and_override'
+                ? '直接覆蓋並設為不通過'
+                : '該節讓給長期借用';
         const firstConfirm = window.confirm(
-            `【高風險操作】你選擇「${actionLabel}」。此動作會駁回整筆短期借用申請（同申請內其他日期/節次也會失效），是否繼續？`,
+            `【高風險操作】你選擇「${actionLabel}」。此動作會將整筆短期借用申請設為不通過（同申請內其他日期/節次也會失效），是否繼續？`,
         );
         if (!firstConfirm) {
             return;
         }
 
         const secondConfirm = window.confirm(
-            '請再次確認：本次駁回無法自動復原，必須由借用人重新提出申請。確定要執行嗎？',
+            '請再次確認：本次「不通過」無法自動復原，必須由借用人重新提出申請。確定要執行嗎？',
         );
         if (!secondConfirm) {
             return;
@@ -763,19 +796,23 @@ async function applyConflictAction(action: SlotResolutionAction) {
 
         manualConflictLoading.value = true;
         try {
-            await window.axios.post(withBase('/admin/long-term-borrowing/manual/resolve-conflict'), {
-                action,
-                booking_id: bookingId,
-            });
+            await window.axios.post(
+                withBase('/admin/long-term-borrowing/manual/resolve-conflict'),
+                {
+                    action,
+                    booking_id: bookingId,
+                },
+            );
 
             await previewManualConflicts();
             manualConflictError.value = '';
         } catch (error: any) {
             const backendMessage =
-                error?.response?.data?.message
-                || error?.response?.data?.errors?.action?.[0]
-                || error?.response?.data?.errors?.booking_id?.[0];
-            manualConflictError.value = backendMessage || '衝突處理執行失敗，請稍後再試。';
+                error?.response?.data?.message ||
+                error?.response?.data?.errors?.action?.[0] ||
+                error?.response?.data?.errors?.booking_id?.[0];
+            manualConflictError.value =
+                backendMessage || '衝突處理執行失敗，請稍後再試。';
         } finally {
             manualConflictLoading.value = false;
         }
@@ -790,18 +827,20 @@ async function applyConflictAction(action: SlotResolutionAction) {
     closeConflictActionModal();
 }
 
-const canPreviewManualConflicts = computed(() => (
-    !!manualForm.classroom_id
-    && manualForm.periods.length > 0
-    && !!manualForm.start_date
-    && !!manualForm.end_date
-));
+const canPreviewManualConflicts = computed(
+    () =>
+        !!manualForm.classroom_id &&
+        manualForm.periods.length > 0 &&
+        !!manualForm.start_date &&
+        !!manualForm.end_date,
+);
 
-const canSubmitManual = computed(() => (
-    canPreviewManualConflicts.value
-    && !manualConflictLoading.value
-    && !manualForm.processing
-));
+const canSubmitManual = computed(
+    () =>
+        canPreviewManualConflicts.value &&
+        !manualConflictLoading.value &&
+        !manualForm.processing,
+);
 
 const conflictStatusPriority: Record<string, number> = {
     conflict_short_term_pending: 1,
@@ -809,9 +848,16 @@ const conflictStatusPriority: Record<string, number> = {
     conflict_schedule: 3,
 };
 
-function conflictStatusForKind(item: ManualConflictItem): 'conflict_short_term_pending' | 'conflict_short_term_approved' | 'conflict_schedule' {
-    if (item.conflict_kind === 'short_term_pending') return 'conflict_short_term_pending';
-    if (item.conflict_kind === 'short_term_approved') return 'conflict_short_term_approved';
+function conflictStatusForKind(
+    item: ManualConflictItem,
+):
+    | 'conflict_short_term_pending'
+    | 'conflict_short_term_approved'
+    | 'conflict_schedule' {
+    if (item.conflict_kind === 'short_term_pending')
+        return 'conflict_short_term_pending';
+    if (item.conflict_kind === 'short_term_approved')
+        return 'conflict_short_term_approved';
     return 'conflict_schedule';
 }
 
@@ -821,7 +867,9 @@ function conflictTypeText(kind: ManualConflictKind): string {
     return '已審核短期借用衝突';
 }
 
-function conflictKindFromOccupiedStatus(status: string | null): ManualConflictKind | null {
+function conflictKindFromOccupiedStatus(
+    status: string | null,
+): ManualConflictKind | null {
     if (status === 'conflict_schedule') return 'schedule';
     if (status === 'conflict_short_term_pending') return 'short_term_pending';
     if (status === 'conflict_short_term_approved') return 'short_term_approved';
@@ -841,25 +889,29 @@ const manualConflictOccupiedData = computed<OccupiedData>(() => {
     });
 
     manualConflicts.value.forEach((item) => {
-        if (!item.overlap_periods.length || item.conflict_kind !== 'schedule') return;
+        if (!item.overlap_periods.length || item.conflict_kind !== 'schedule')
+            return;
 
         const status = conflictStatusForKind(item);
         const typeText = conflictTypeText(item.conflict_kind);
-        const detailText = item.conflict_kind === 'schedule'
-            ? (item.course_name || '—')
-            : null;
+        const detailText =
+            item.conflict_kind === 'schedule' ? item.course_name || '—' : null;
         const counterpartText = item.applicant_name || item.teacher_name || '—';
 
         let targetDates: string[] = [];
         if (item.conflict_kind === 'schedule') {
             targetDates = datesByWeekday.get(item.day_of_week) ?? [];
         } else {
-            const weekdays = Array.from(new Set(
-                item.conflict_dates
-                    .map((date) => isoWeekdayFromDateString(date))
-                    .filter((weekday): weekday is number => !!weekday),
-            ));
-            targetDates = weekdays.flatMap((weekday) => datesByWeekday.get(weekday) ?? []);
+            const weekdays = Array.from(
+                new Set(
+                    item.conflict_dates
+                        .map((date) => isoWeekdayFromDateString(date))
+                        .filter((weekday): weekday is number => !!weekday),
+                ),
+            );
+            targetDates = weekdays.flatMap(
+                (weekday) => datesByWeekday.get(weekday) ?? [],
+            );
         }
 
         const uniqueTargetDates = Array.from(new Set(targetDates));
@@ -878,15 +930,22 @@ const manualConflictOccupiedData = computed<OccupiedData>(() => {
                     return;
                 }
 
-                if (isResolvedActionForKind(item.conflict_kind, slotResolutionMap.value[slotKey])) {
+                if (
+                    isResolvedActionForKind(
+                        item.conflict_kind,
+                        slotResolutionMap.value[slotKey],
+                    )
+                ) {
                     return;
                 }
 
                 const existing = occupied[date][code];
-                const existingStatus = typeof existing === 'string' ? existing : existing?.status;
+                const existingStatus =
+                    typeof existing === 'string' ? existing : existing?.status;
                 if (
-                    existingStatus
-                    && (conflictStatusPriority[existingStatus] ?? 0) >= conflictStatusPriority[status]
+                    existingStatus &&
+                    (conflictStatusPriority[existingStatus] ?? 0) >=
+                        conflictStatusPriority[status]
                 ) {
                     return;
                 }
@@ -914,14 +973,16 @@ const manualConflictOccupiedData = computed<OccupiedData>(() => {
 
         const code = String(period);
         const current = occupied[date][code];
-        const currentStatus = typeof current === 'string' ? current : current?.status;
+        const currentStatus =
+            typeof current === 'string' ? current : current?.status;
         if (currentStatus === 'conflict_schedule') {
             return;
         }
 
-        const status = active.kind === 'short_term_pending'
-            ? 'conflict_short_term_pending'
-            : 'conflict_short_term_approved';
+        const status =
+            active.kind === 'short_term_pending'
+                ? 'conflict_short_term_pending'
+                : 'conflict_short_term_approved';
 
         occupied[date][code] = {
             status,
@@ -938,9 +999,50 @@ const manualConflictOccupiedData = computed<OccupiedData>(() => {
     return occupied;
 });
 
-function weekdayText(day: number): string {
-    return `週${WEEKDAY_NAME_MAP[day] ?? day}`;
-}
+// ── 教室既有佔用（選教室後立即顯示）────────────────────────
+// 未填日期時，以「今天～課表結束日」預覽，讓管理員選節次前就能看到已佔用的時段
+const occupancy = useLongTermOccupancy(
+    () => {
+        const today = formatDateToYYYYMMDD(new Date());
+        return {
+            classroomId: manualForm.classroom_id,
+            startDate: manualForm.start_date || today,
+            endDate: manualForm.end_date || props.teachingEndDate || '',
+            periods: manualGridPeriods.value.map((period) =>
+                Number(period.code),
+            ),
+        };
+    },
+    () => manualWeekDates.value,
+);
+
+const occupancyStatusText = computed(() => {
+    if (!manualForm.classroom_id) return '選擇教室後顯示已佔用節次';
+    if (occupancy.loading.value) return '載入教室佔用狀況…';
+    if (occupancy.error.value) return occupancy.error.value;
+    if (!occupancy.hasQuery.value) return '請設定日期範圍以顯示佔用節次';
+    const { lockedCells, hintCells } = occupancy.summary.value;
+    const range =
+        manualForm.start_date && manualForm.end_date
+            ? '所選期間'
+            : '今天至課表結束日';
+    if (lockedCells + hintCells === 0) return `${range}每週皆無佔用`;
+    return `${range}：${lockedCells} 格課表／長期借用、${hintCells} 格短期借用`;
+});
+
+/** 既有課表（鎖定）＋ 選取後的衝突標記（優先顯示） */
+const manualGridOccupiedData = computed<OccupiedData>(() => {
+    const merged: OccupiedData = {};
+    for (const [date, cells] of Object.entries(occupancy.lockedData.value)) {
+        merged[date] = { ...cells };
+    }
+    for (const [date, cells] of Object.entries(
+        manualConflictOccupiedData.value,
+    )) {
+        merged[date] = { ...(merged[date] ?? {}), ...cells };
+    }
+    return merged;
+});
 
 function resetManualConflictResult() {
     manualConflictError.value = '';
@@ -991,17 +1093,22 @@ async function previewManualConflicts(): Promise<boolean> {
             periods_by_day: buildManualPeriodsByDay(),
         };
 
-        const response = await window.axios.post(withBase('/admin/long-term-borrowing/manual/conflicts'), payload);
-        manualConflicts.value = (response?.data?.conflicts ?? []) as ManualConflictItem[];
-        manualConflictSummary.value = (response?.data?.summary ?? null) as ManualConflictSummary | null;
+        const response = await window.axios.post(
+            withBase('/admin/long-term-borrowing/manual/conflicts'),
+            payload,
+        );
+        manualConflicts.value = (response?.data?.conflicts ??
+            []) as ManualConflictItem[];
+        manualConflictSummary.value = (response?.data?.summary ??
+            null) as ManualConflictSummary | null;
         return true;
     } catch (error: any) {
         const backendMessage =
-            error?.response?.data?.message
-            || error?.response?.data?.errors?.semester?.[0]
-            || error?.response?.data?.errors?.periods?.[0]
-            || error?.response?.data?.errors?.classroom_id?.[0];
-        manualConflictError.value = backendMessage || '衝突檢查失敗，請稍後再試。';
+            error?.response?.data?.message ||
+            error?.response?.data?.errors?.periods?.[0] ||
+            error?.response?.data?.errors?.classroom_id?.[0];
+        manualConflictError.value =
+            backendMessage || '衝突檢查失敗，請稍後再試。';
         manualConflicts.value = [];
         manualConflictSummary.value = null;
         return false;
@@ -1020,17 +1127,17 @@ onMounted(() => {
 
 watch(manualSelectedSlots, (slots) => {
     const periods = Array.from(
-        new Set(slots.map((slot) => Number(slot.period)).filter((value) => Number.isFinite(value))),
+        new Set(
+            slots
+                .map((slot) => Number(slot.period))
+                .filter((value) => Number.isFinite(value)),
+        ),
     ).sort((a, b) => a - b);
     manualForm.periods = periods;
 });
 
 watch(
-    () => [
-        manualForm.classroom_id,
-        manualForm.start_date,
-        manualForm.end_date,
-    ],
+    () => [manualForm.classroom_id, manualForm.start_date, manualForm.end_date],
     () => {
         if (isRestoringDraft.value) return;
         resetManualConflictResult();
@@ -1039,13 +1146,15 @@ watch(
 
 watch(conflictKindBySlot, (kindMap) => {
     const nextMap: Record<string, SlotResolutionAction> = {};
-    Object.entries(slotResolutionMap.value).forEach(([resolutionKey, action]) => {
-        const baseSlotKey = resolutionKey.split('|')[0] || resolutionKey;
-        const kind = kindMap[baseSlotKey];
-        if (kind && validActionsByKind[kind].includes(action)) {
-            nextMap[resolutionKey] = action;
-        }
-    });
+    Object.entries(slotResolutionMap.value).forEach(
+        ([resolutionKey, action]) => {
+            const baseSlotKey = resolutionKey.split('|')[0] || resolutionKey;
+            const kind = kindMap[baseSlotKey];
+            if (kind && validActionsByKind[kind].includes(action)) {
+                nextMap[resolutionKey] = action;
+            }
+        },
+    );
     slotResolutionMap.value = nextMap;
 });
 
@@ -1055,20 +1164,22 @@ function submitManual() {
         return;
     }
 
-    manualForm.transform((data) => ({
-        ...data,
-        periods_by_day: buildManualPeriodsByDay(),
-        slot_resolutions: { ...slotResolutionMap.value },
-    })).post(withBase('/admin/long-term-borrowing/manual'), {
-        preserveScroll: true,
-        onSuccess: () => {
-            manualForm.reset();
-            manualForm.day_of_week = [...FULL_WEEK_DAYS];
-            manualSelectedSlots.value = [];
-            resetManualConflictResult();
-            clearManualDraft();
-        },
-    });
+    manualForm
+        .transform((data) => ({
+            ...data,
+            periods_by_day: buildManualPeriodsByDay(),
+            slot_resolutions: { ...slotResolutionMap.value },
+        }))
+        .post(withBase('/admin/long-term-borrowing/manual'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                manualForm.reset();
+                manualForm.day_of_week = [...FULL_WEEK_DAYS];
+                manualSelectedSlots.value = [];
+                resetManualConflictResult();
+                clearManualDraft();
+            },
+        });
 }
 
 async function handleManualSubmit() {
@@ -1092,15 +1203,4 @@ async function handleManualSubmit() {
 
     submitManual();
 }
-
-function revokeManualRecord(record: ManualRecord) {
-    if (!confirm(`確定要撤回「${record.classroom_code} ${weekdayText(record.day_of_week)} ${record.start_slot}-${record.end_slot}」嗎？`)) {
-        return;
-    }
-
-    router.delete(withBase(`/admin/long-term-borrowing/manual/${record.id}`), {
-        preserveScroll: true,
-    });
-}
-
 </script>

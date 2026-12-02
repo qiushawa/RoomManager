@@ -9,7 +9,7 @@ import type { Building, Room } from '@/types';
  */
 export const findRoomByCode = (
     buildings: Building[],
-    code?: string
+    code?: string,
 ): Room | null => {
     if (!code) return null;
 

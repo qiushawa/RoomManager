@@ -41,28 +41,7 @@ class HomeController extends Controller
         // 1. 基礎資料 (保持不變)
         // 注意：這裡前端需要用到 code，請確保你的 Classroom 查詢有 select 'code'
         // 只獲取啟用的教室，並且只選取必要的欄位 (id, name, code)
-        $buildings = [];
-        $buildingConfigs = collect(config('school.buildings', []));
-
-        foreach ($buildingConfigs as $config) {
-            $prefixes = collect($config['match_prefixes'] ?? [])
-                ->filter(fn ($prefix) => is_string($prefix) && $prefix !== '')
-                ->map(fn ($prefix) => strtoupper($prefix))
-                ->values();
-
-            $codePrefix = (string) $prefixes->first();
-            if ($codePrefix === '') {
-                continue;
-            }
-
-            $buildingName = (string) ($config['home_name'] ?? $config['label'] ?? $config['code'] ?? $codePrefix);
-            $buildings[] = [
-                'name' => $buildingName,
-                'rooms' => Classroom::where('code', 'like', "{$codePrefix}%")
-                    ->where('is_active', true)
-                    ->get(['id', 'name', 'code'])
-            ];
-        }
+        $buildings = $this->navigationBuildings();
         $periods = TimeSlot::orderBy('start_time')->get(['id', 'name as code', 'name as label', 'start_time', 'end_time']);
 
         // 2. 接收參數
@@ -109,12 +88,57 @@ class HomeController extends Controller
             'buildings' => $buildings,
             'periods' => $periods,
             'allOccupiedData' => $allOccupiedData, // 傳遞所有資料
+            // 短期申請規則（後台「系統設定」）：前台提示並在送出前先檢查
+            'bookingRules' => app(\App\Services\SystemSettings::class)->bookingRules(),
             'filters' => [
                 'date' => $baseDate->format('Y-m-d'),
                 'room_code' => $targetRoomCode, // <--- 回傳給前端的是 code
                 'highlight' => $highlight // 高亮剛申請的時段
             ]
         ]);
+    }
+
+    /**
+     * 使用導覽（站內頁面）：借用流程說明，並顯示目前的借用規則。
+     */
+    public function guide()
+    {
+        return Inertia::render('Guide', [
+            'bookingRules' => app(\App\Services\SystemSettings::class)->bookingRules(),
+        ]);
+    }
+
+    /**
+     * 左側教室選單：依系統設定的館別列出啟用中的教室（首頁與使用導覽共用）。
+     *
+     * @return array<int, array{name: string, rooms: mixed}>
+     */
+    private function navigationBuildings(): array
+    {
+        $buildings = [];
+        $buildingConfigs = collect(app(\App\Services\SystemSettings::class)->buildings());
+
+        foreach ($buildingConfigs as $config) {
+            $prefixes = collect($config['match_prefixes'] ?? [])
+                ->filter(fn ($prefix) => is_string($prefix) && $prefix !== '')
+                ->map(fn ($prefix) => strtoupper($prefix))
+                ->values();
+
+            $codePrefix = (string) $prefixes->first();
+            if ($codePrefix === '') {
+                continue;
+            }
+
+            $buildingName = (string) ($config['home_name'] ?? $config['label'] ?? $config['code'] ?? $codePrefix);
+            $buildings[] = [
+                'name' => $buildingName,
+                'rooms' => Classroom::where('code', 'like', "{$codePrefix}%")
+                    ->where('is_active', true)
+                    ->get(['id', 'name', 'code'])
+            ];
+        }
+
+        return $buildings;
     }
 
     public function store(StoreBookingRequest $request)

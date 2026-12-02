@@ -1,83 +1,35 @@
 <template>
-
     <Head title="審核列表 | Admin" />
     <AdminLayout title="審核列表">
-        <div class="admin-page-container">
-
-            <!-- 篩選列 -->
-            <div class="admin-filter-bar">
-                <AdminSearchBar v-model="searchInput" @enter="applyFilters" />
-                <span class="text-xs text-a-text-muted">共 {{ bookings.total }} 筆待審核</span>
-            </div>
-
-            <AdminDataTable
-                :headers="tableHeaders"
-                :is-empty="bookings.data.length === 0"
-                :col-span="5"
-                empty-text="目前沒有待審核的申請"
-            >
-                <template #rows>
-                    <BookingTableRow
-                        v-for="booking in bookings.data"
-                        :key="booking.id"
-                        :booking="booking"
-                        mode="reviews"
-                        @open-preview="openPreview"
-                    />
-                </template>
-
-                <template #footer>
-                    <AdminPagination :pagination="bookings" />
-                </template>
-            </AdminDataTable>
-        </div>
-
-        <!-- 預覽 Modal -->
-        <RequestPreviewModal
-            :open="previewOpen"
-            :request="previewBooking"
+        <BookingWorkspace
+            list-route="/admin/reviews"
+            :bookings="bookings"
+            :filters="filters"
+            :buildings="buildings"
             :periods="periods"
-            @close="closePreview"
-            @approve="(id) => { updateStatus(id, 1); closePreview(); }"
-            @reject="(id) => { updateStatus(id, 2); closePreview(); }"
+            :tabs="WORKSPACE_STATUS_TABS.pendingOnly"
+            empty-text="目前沒有待審核的申請"
         />
     </AdminLayout>
 </template>
 
 <script setup lang="ts">
-import { Head, router } from '@inertiajs/vue3';
+import { BookingWorkspace } from '@/components/admin/workspace';
+import { WORKSPACE_STATUS_TABS } from '@/constants/bookingWorkspace';
 import { AdminLayout } from '@/layouts';
-import { REVIEW_TABLE_HEADERS } from '@/constants';
-import { usePreviewModal, useTableFilters } from '@/composables';
-import { withBase } from '@/utils';
-import {
-    AdminDataTable,
-    AdminPagination,
-    AdminSearchBar,
-    BookingTableRow,
-    RequestPreviewModal,
-} from '@/components/admin';
-import type { AdminBookingItem, PaginatedData, Period } from '@/types';
+import type {
+    AdminBookingItem,
+    BookingWorkspaceFilters,
+    BuildingOption,
+    PaginatedData,
+    Period,
+} from '@/types';
+import { Head } from '@inertiajs/vue3';
 
-const props = defineProps<{
+defineProps<{
     bookings: PaginatedData<AdminBookingItem>;
-    filters: { search?: string };
+    filters: BookingWorkspaceFilters;
+    buildings: BuildingOption[];
     periods: Period[];
 }>();
-
-const tableHeaders = REVIEW_TABLE_HEADERS.filter((header) => header.label !== '操作');
-
-const { searchInput, applyFilters } = useTableFilters({
-    route: withBase('/admin/reviews'),
-    initialSearch: props.filters.search,
-    includeStatus: false,
-});
-
-const { previewOpen, previewItem: previewBooking, openPreview, closePreview } = usePreviewModal<AdminBookingItem>();
-
-function updateStatus(bookingId: number, status: number) {
-    router.patch(withBase(`/admin/bookings/${bookingId}/status`), { status }, {
-        preserveScroll: true,
-    });
-}
 </script>

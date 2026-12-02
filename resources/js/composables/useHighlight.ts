@@ -38,7 +38,7 @@ export function useHighlight(initialInfo: HighlightInfo | null = null) {
         () => {
             scheduleAutoClear();
         },
-        { immediate: true }
+        { immediate: true },
     );
 
     // 組件卸載時清理計時器，避免記憶體洩漏

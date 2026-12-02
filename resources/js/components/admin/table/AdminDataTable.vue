@@ -1,15 +1,19 @@
 <template>
     <div class="admin-panel overflow-hidden">
         <div class="overflow-x-auto">
-            <table class="w-full text-sm">
+            <table class="w-full text-[0.8125rem]">
                 <thead>
                     <tr class="border-b border-a-border">
                         <th
-                            v-for="header in headers"
-                            :key="header.label"
+                            v-for="(header, index) in headers"
+                            :key="`${header.label}-${index}`"
                             :class="[
-                                'px-4 py-3 text-xs font-semibold uppercase tracking-wider text-a-text-muted',
-                                header.align === 'center' ? 'text-center' : 'text-left',
+                                'h-8 px-3 text-xs font-medium text-a-text-muted',
+                                header.align === 'center'
+                                    ? 'text-center'
+                                    : header.align === 'right'
+                                      ? 'text-right'
+                                      : 'text-left',
                             ]"
                         >
                             {{ header.label }}
@@ -18,7 +22,12 @@
                 </thead>
                 <tbody class="divide-y divide-a-divider">
                     <tr v-if="isEmpty">
-                        <td :colspan="colSpan" class="px-4 py-12 text-center text-a-text-dim">{{ emptyText }}</td>
+                        <td
+                            :colspan="colSpan"
+                            class="px-3 py-12 text-center text-a-text-dim"
+                        >
+                            {{ emptyText }}
+                        </td>
                     </tr>
                     <slot v-else name="rows" />
                 </tbody>

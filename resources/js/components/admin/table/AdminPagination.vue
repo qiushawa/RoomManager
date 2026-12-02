@@ -1,33 +1,47 @@
 <template>
-    <div v-if="pagination.last_page > 1" class="flex items-center justify-between border-t border-a-border px-4 py-3">
-        <p class="text-xs text-a-text-dim">共 {{ pagination.total }} 筆，第 {{ pagination.current_page }} / {{ pagination.last_page }} 頁</p>
-        <div class="flex gap-1">
-            <Link
-                v-for="link in pagination.links"
-                :key="link.label"
-                :href="link.url ?? ''"
-                :class="[
-                    'rounded-md px-3 py-1 text-xs transition-colors',
-                    link.active
-                        ? 'bg-primary/40 text-a-text font-medium'
-                        : link.url
-                            ? 'text-a-text-muted hover:bg-a-surface-hover hover:text-a-text-body'
-                            : 'cursor-not-allowed text-a-text-dim',
-                ]"
-                preserve-state
-                preserve-scroll
-            >
-                <span v-html="link.label"></span>
-            </Link>
+    <div
+        v-if="pagination.total > 0"
+        class="flex items-center justify-between border-t border-a-border px-3 py-2 text-xs text-a-text-muted"
+    >
+        <p class="admin-num">
+            <template v-if="pagination.from && pagination.to"
+                >{{ pagination.from }}–{{ pagination.to }} / </template
+            >共 {{ pagination.total }} 筆
+        </p>
+        <div v-if="pagination.last_page > 1" class="flex items-center gap-0.5">
+            <template v-for="(link, index) in pagination.links" :key="index">
+                <Link
+                    v-if="link.url"
+                    :href="link.url"
+                    preserve-state
+                    preserve-scroll
+                    :class="[
+                        'admin-num inline-flex h-6 min-w-6 items-center justify-center rounded-[4px] px-1.5',
+                        link.active
+                            ? 'bg-a-surface-active font-medium text-a-text'
+                            : 'hover:bg-a-surface-hover hover:text-a-text-body',
+                    ]"
+                >
+                    <span v-html="link.label"></span>
+                </Link>
+                <span
+                    v-else
+                    class="admin-num inline-flex h-6 min-w-6 items-center justify-center px-1.5 text-a-text-dim"
+                    v-html="link.label"
+                ></span>
+            </template>
         </div>
     </div>
 </template>
 
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
 import type { PaginatedData } from '@/types';
+import { Link } from '@inertiajs/vue3';
 
 defineProps<{
-    pagination: Pick<PaginatedData<unknown>, 'current_page' | 'last_page' | 'total' | 'links'>;
+    pagination: Pick<
+        PaginatedData<unknown>,
+        'current_page' | 'last_page' | 'total' | 'links' | 'from' | 'to'
+    >;
 }>();
 </script>

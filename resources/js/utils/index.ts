@@ -3,11 +3,7 @@
  */
 
 // App URL base helpers
-export {
-    getAppBasePath,
-    getAppUrl,
-    withBase,
-} from './appBase';
+export { getAppBasePath, getAppUrl, withBase } from './appBase';
 
 // 日期相關
 export {
@@ -26,6 +22,7 @@ export {
     checkSlotsConsecutive,
     formatPeriodLabel,
     formatSlotLabel,
+    toArabicPeriod,
 } from './period';
 
 // 教室相關
@@ -37,3 +34,6 @@ export {
     inferBuildingCode,
     weekdayLabel,
 } from './longTermBorrowing';
+
+// 學期相關
+export { defaultSemesterRange, semesterLabel } from './semester';

@@ -73,7 +73,9 @@ class CourseScheduleSeeder extends Seeder
                     // 隨機選一個時段
                     $startSlot = $timeSlots->random();
                     $schedule = CourseSchedule::factory()->create([
-                        'semester_id' => $semester->id,
+                        // 課程生效期間（上課週）以學期起訖為預設，與學期本身不再關聯
+                        'start_date' => $semester->start_date,
+                        'end_date' => $semester->end_date,
                         'classroom_id' => $classroom->id,
                         'day_of_week' => rand(1, 6), // 週一到週六
                         'course_name' => $courseNames[array_rand($courseNames)],

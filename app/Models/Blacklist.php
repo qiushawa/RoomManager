@@ -11,6 +11,7 @@ class Blacklist extends Model
 
     protected $fillable = [
         'borrower_id',
+        'classroom_id',
         'banned_until',
     ];
 
@@ -21,6 +22,11 @@ class Blacklist extends Model
     public function borrower()
     {
         return $this->belongsTo(Borrower::class, 'borrower_id');
+    }
+
+    public function classroom()
+    {
+        return $this->belongsTo(Classroom::class, 'classroom_id')->withTrashed();
     }
 
     public function blacklistDetails()

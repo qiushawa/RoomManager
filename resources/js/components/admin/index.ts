@@ -2,39 +2,33 @@
  * Admin domain components barrel export.
  */
 
-export {
-	BarChart,
-	ChartPlaceholder,
-	DashboardChartCard,
-	DoughnutChart,
-	MetricCard,
-} from './charts';
+export { AdminSearchBar, AdminStatusTabs } from './filters';
+
+export { AdminDataTable, AdminPagination } from './table';
 
 export {
-	AdminSearchBar,
-	AdminStatusTabs,
-} from './filters';
+    BookingConflictList,
+    BookingRejectForm,
+    BookingReviewModal,
+    BookingScheduleTable,
+    BookingStatusBadge,
+    BookingTable,
+    BookingToolbar,
+    BookingWorkspace,
+    TodoStatusBar,
+} from './workspace';
 
 export {
-	DetailField,
-	PreviewScheduleGrid,
-	RequestPreviewModal,
-	RequestPreviewBasicInfoGrid,
-	RequestPreviewBorrowerSection,
-	RequestPreviewHeader,
-	RequestPreviewTimeSlotsSection,
-} from './preview';
-
-export {
-	AdminDataTable,
-	AdminPagination,
-	BookingTableRow,
-} from './table';
-
-export {
-	ConflictActionModal,
-	ImportBuildingPanel,
-	ImportPreviewTable,
-	LongTermImportSection,
-	ManualRecordList,
+    ConflictActionModal,
+    ImportBuildingPanel,
+    ImportPreviewTable,
+    LongTermFormFields,
+    LongTermImportSection,
+    LongTermRecordEditor,
+    LongTermRecordModal,
+    LongTermRecordsSection,
+    LongTermSlotPicker,
+    RecordKindBadge,
+    RecordRevokeAction,
+    RecordScheduleTable,
 } from './long-term-borrowing';

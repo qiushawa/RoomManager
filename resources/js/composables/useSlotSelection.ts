@@ -20,7 +20,7 @@ export function useSlotSelection(options: UseSlotSelectionOptions) {
 
     // 檢查是否連續
     const isConsecutive = computed(() =>
-        checkSlotsConsecutive(selectedSlots.value, periods())
+        checkSlotsConsecutive(selectedSlots.value, periods()),
     );
 
     // 清空選取
@@ -31,7 +31,7 @@ export function useSlotSelection(options: UseSlotSelectionOptions) {
     // 檢查是否已選取
     const isSelected = (dateStr: string, periodCode: string): boolean => {
         return selectedSlots.value.some(
-            (s) => s.date === dateStr && s.period === periodCode
+            (s) => s.date === dateStr && s.period === periodCode,
         );
     };
 
@@ -44,17 +44,25 @@ export function useSlotSelection(options: UseSlotSelectionOptions) {
 
         // 跨日檢查
         if (currentSlots.length > 0 && currentSlots[0].date !== targetDate) {
-            selectedSlots.value = [{
-                date: targetDate,
-                period: targetCode,
-                id: period.id,
-                label: formatSlotLabel(day.fullDate, day.dayName, period.label),
-            }];
+            selectedSlots.value = [
+                {
+                    date: targetDate,
+                    period: targetCode,
+                    id: period.id,
+                    label: formatSlotLabel(
+                        day.fullDate,
+                        day.dayName,
+                        period.label,
+                    ),
+                },
+            ];
             return;
         }
 
         // 準備索引
-        const targetIndex = periodsArray.findIndex((p) => p.code === targetCode);
+        const targetIndex = periodsArray.findIndex(
+            (p) => p.code === targetCode,
+        );
         const currentIndices = currentSlots
             .map((s) => periodsArray.findIndex((p) => p.code === s.period))
             .sort((a, b) => a - b);

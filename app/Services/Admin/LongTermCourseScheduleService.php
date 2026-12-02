@@ -4,12 +4,14 @@ namespace App\Services\Admin;
 
 use App\Models\Classroom;
 use App\Models\CourseSchedule;
-use App\Models\Semester;
 use App\Models\TimeSlot;
+use App\Support\Weekdays;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\Process\Process;
 
 class LongTermCourseScheduleService
@@ -42,7 +44,7 @@ class LongTermCourseScheduleService
      */
     private function importMappings(): array
     {
-        $rawMappings = config('school.buildings', []);
+        $rawMappings = app(\App\Services\SystemSettings::class)->buildings();
         if (! is_array($rawMappings)) {
             return [];
         }
@@ -79,17 +81,20 @@ class LongTermCourseScheduleService
             ->first(fn ($mapping) => $mapping['code'] === $normalized);
     }
 
-    public function resolveCurrentOrNearestFutureSemester(): ?Semester
+    /**
+     * 校方課表系統的查詢參數（學年、學期代碼），由課表開始日推算：8 月起為新學年上學期，2 月起為下學期。
+     * 只用於向校方查詢，不會建立或修改系統的學期資料。
+     *
+     * @return array{year:int,seme:int}
+     */
+    public function schoolTermForDate(string $startDate): array
     {
-        $currentSemester = Semester::findByDate(now());
-        if ($currentSemester) {
-            return $currentSemester;
-        }
+        $start = CarbonImmutable::parse($startDate);
 
-        return Semester::query()
-            ->whereDate('start_date', '>', now()->toDateString())
-            ->orderBy('start_date')
-            ->first();
+        return [
+            'year' => $start->year - 1911 - (int) ($start->month < 8),
+            'seme' => $start->month >= 8 || $start->month === 1 ? 1 : 2,
+        ];
     }
 
     /**
@@ -131,7 +136,10 @@ class LongTermCourseScheduleService
      * @param array<int, int> $periodToSlotId
      * @return array<int, array<string, mixed>>
      */
-    public function fetchImportedSchedulesForClassrooms(Semester $semester, Collection $classrooms, array $periodToSlotId): array
+    /**
+     * @param  array{year:int,seme:int}|null  $schoolTerm  指定校方學年學期；未指定時由開始日推算
+     */
+    public function fetchImportedSchedulesForClassrooms(string $startDate, string $endDate, Collection $classrooms, array $periodToSlotId, ?array $schoolTerm = null): array
     {
         $groupedClassrooms = $classrooms
             ->groupBy(fn ($room) => $this->extractBuildingCode((string) $room->code) ?? '__UNKNOWN_BUILDING__');
@@ -143,8 +151,7 @@ class LongTermCourseScheduleService
             throw new \RuntimeException("教室代碼無法判斷大樓，目前支援：{$supported}。");
         }
 
-        $year = (int) $semester->academic_year;
-        $seme = (int) $semester->semester;
+        ['year' => $year, 'seme' => $seme] = $schoolTerm ?? $this->schoolTermForDate($startDate);
         $importCommand = (string) config('services.nfu_schedule_import.command');
         $importScript = (string) config('services.nfu_schedule_import.script');
 
@@ -202,7 +209,8 @@ class LongTermCourseScheduleService
 
             $rows = $this->normalizeImportedSchedules(
                 $decoded,
-                $semester,
+                $startDate,
+                $endDate,
                 $roomsInBuilding,
                 $periodToSlotId
             );
@@ -214,26 +222,63 @@ class LongTermCourseScheduleService
     }
 
     /**
+     * 以新匯入的課表取代這些教室在「所選期間內」的既有匯入課表（手動新增的長期借用不受影響）。
+     * 期間外的部分保留（跨越期間的舊課表會被拆成前後兩段）；今天以前的部分是使用紀錄，不會被取代。
+     * 生效期間即匯入時指定的課表起訖日（上課週），與學期無關。
+     *
      * @param Collection<int, int> $classroomIds
      * @param array<int, array<string, mixed>> $rows
+     * @return int 實際建立的課程列數
      */
-    public function replaceSemesterSchedulesForClassrooms(Semester $semester, Collection $classroomIds, array $rows): void
+    public function replaceImportedSchedules(string $startDate, string $endDate, Collection $classroomIds, array $rows): int
     {
-        DB::transaction(function () use ($semester, $classroomIds, $rows): void {
-            CourseSchedule::where('semester_id', (int) $semester->id)
-                ->whereIn('classroom_id', $classroomIds->all())
-                ->delete();
+        if ($rows === []) {
+            throw ValidationException::withMessages(['import' => '未取得可匯入的課表，既有課表已保留。']);
+        }
 
-            if (! empty($rows)) {
-                foreach ($rows as $row) {
-                    $timeSlotIds = $row['time_slot_ids'] ?? [];
-                    unset($row['time_slot_ids']);
+        $importedClassroomIds = array_unique(array_column($rows, 'classroom_id'));
 
-                    $schedule = CourseSchedule::create($row);
-                    $schedule->timeSlots()->sync($timeSlotIds);
+        return DB::transaction(function () use ($startDate, $endDate, $classroomIds, $importedClassroomIds, $rows): int {
+            $today = now()->toDateString();
+            $existing = CourseSchedule::query()
+                ->where('type', 'course')
+                ->whereIn('classroom_id', $classroomIds->intersect($importedClassroomIds)->all())
+                ->overlapping($startDate, $endDate)
+                ->lockForUpdate()
+                ->get();
+
+            // 這段期間在今天以前已有匯入課表的教室：過去的部分保留為紀錄，新課表自今天起生效；
+            // 沒有過去資料的教室（第一次匯入）照填寫的起日建立
+            $classroomsWithHistory = $existing
+                ->filter(fn (CourseSchedule $row) => $row->start_date->toDateString() < $today)
+                ->pluck('classroom_id')
+                ->map(fn ($id) => (int) $id)
+                ->unique()
+                ->all();
+
+            // 只取代所選期間：期間外（之前、之後）的既有課表保留
+            ScheduleRangeCutter::cut($existing, $startDate, $endDate);
+
+            $created = 0;
+            foreach ($rows as $row) {
+                $timeSlotIds = $row['time_slot_ids'] ?? [];
+                unset($row['time_slot_ids']);
+
+                if (in_array((int) $row['classroom_id'], $classroomsWithHistory, true)) {
+                    $row['start_date'] = max((string) $row['start_date'], $today);
                 }
+                // 期間內沒有這個星期的任何一天：使用次數為零，不建立
+                if (! Weekdays::occursBetween((int) $row['day_of_week'], (string) $row['start_date'], (string) $row['end_date'])) {
+                    continue;
+                }
+
+                $schedule = CourseSchedule::create($row);
+                $schedule->timeSlots()->sync($timeSlotIds);
+                $created++;
             }
-        });
+
+            return $created;
+        }, 3);
     }
 
     /**
@@ -242,20 +287,11 @@ class LongTermCourseScheduleService
      * @param array<int, int> $periodToSlotId
      * @return array<int, array<string, mixed>>
      */
-    private function normalizeImportedSchedules($raw, Semester $semester, EloquentCollection $classrooms, array $periodToSlotId): array
+    private function normalizeImportedSchedules($raw, string $startDate, string $endDate, EloquentCollection $classrooms, array $periodToSlotId): array
     {
         if (! is_array($raw)) {
             return [];
         }
-
-        if (! $semester->start_date || ! $semester->end_date) {
-            return [];
-        }
-
-        $semesterId = (int) $semester->id;
-
-        $semesterStartDate = $semester->start_date->format('Y-m-d');
-        $semesterEndDate = $semester->end_date->format('Y-m-d');
 
         $now = now();
         $result = [];
@@ -318,11 +354,14 @@ class LongTermCourseScheduleService
                 $courseName = Str::limit(trim((string) ($record['n'] ?? '未命名課程')), 100, '');
                 $teacherName = trim((string) ($record['i'] ?? ''));
                 $teacherName = $teacherName === '' ? null : Str::limit($teacherName, 50, '');
+                // 開課班級（scheduleCLI.py 的 `c`）：用來辨識同一班跨日上課的同一門課
+                $className = trim((string) ($record['c'] ?? ''));
+                $className = $className === '' ? null : Str::limit($className, 50, '');
 
                 $hash = implode('|', [
-                    $semesterId,
                     (int) $classroom->id,
                     $courseName,
+                    $className,
                     $teacherName,
                     $dayOfWeek,
                     implode(',', $timeSlotIds),
@@ -334,15 +373,15 @@ class LongTermCourseScheduleService
                 $dedup[$hash] = true;
 
                 $result[] = [
-                    'semester_id' => $semesterId,
                     'classroom_id' => (int) $classroom->id,
                     'course_name' => $courseName,
+                    'class_name' => $className,
                     'teacher_name' => $teacherName,
                     'day_of_week' => $dayOfWeek,
                     'type' => 'course',
                     'time_slot_ids' => $timeSlotIds,
-                    'start_date' => $semesterStartDate,
-                    'end_date' => $semesterEndDate,
+                    'start_date' => $startDate,
+                    'end_date' => $endDate,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ];

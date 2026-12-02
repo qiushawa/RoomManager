@@ -9,9 +9,16 @@ export function inferBuildingCode(code: string): BuildingCode | null {
     return null;
 }
 
-export function getRoomBuildingCode(room: ClassroomOption): BuildingCode | null {
+export function getRoomBuildingCode(
+    room: ClassroomOption,
+): BuildingCode | null {
     const rawCode = String(room.building_code ?? '').toUpperCase();
-    if (rawCode === 'BCB' || rawCode === 'BGC' || rawCode === 'BRA' || rawCode === 'AIA') {
+    if (
+        rawCode === 'BCB' ||
+        rawCode === 'BGC' ||
+        rawCode === 'BRA' ||
+        rawCode === 'AIA'
+    ) {
         return rawCode;
     }
     if (rawCode === 'CB') {

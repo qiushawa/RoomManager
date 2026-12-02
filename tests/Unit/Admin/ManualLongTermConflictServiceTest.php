@@ -6,7 +6,6 @@ use App\Models\Booking;
 use App\Models\Borrower;
 use App\Models\Classroom;
 use App\Models\CourseSchedule;
-use App\Models\Semester;
 use App\Models\TimeSlot;
 use App\Services\Admin\ManualLongTermConflictService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -16,16 +15,18 @@ class ManualLongTermConflictServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // 測試資料是 2026 年的日期；固定「今天」在這些日期之前（過去的日期不算衝突）
+        $this->travelTo('2026-01-01 09:00:00');
+    }
+
     public function test_analyze_conflicts_detects_schedule_and_short_term_conflicts_together(): void
     {
         $service = app(ManualLongTermConflictService::class);
 
-        $semester = Semester::factory()->create([
-            'academic_year' => 114,
-            'semester' => 2,
-            'start_date' => '2026-03-01',
-            'end_date' => '2026-06-30',
-        ]);
 
         $classroom = Classroom::factory()->create();
 
@@ -36,7 +37,6 @@ class ManualLongTermConflictServiceTest extends TestCase
         $periodToSlotId = [1 => (int) $slot1->id, 2 => (int) $slot2->id, 3 => (int) $slot3->id];
 
         $manualSchedule = CourseSchedule::factory()->create([
-            'semester_id' => $semester->id,
             'classroom_id' => $classroom->id,
             'day_of_week' => 1,
             'type' => 'manual',
@@ -82,7 +82,7 @@ class ManualLongTermConflictServiceTest extends TestCase
             ],
         ];
 
-        $result = $service->analyzeConflicts($validated, $semester, $periodToSlotId);
+        $result = $service->analyzeConflicts($validated, $periodToSlotId);
 
         $this->assertSame(1, $result['schedule_conflict_count']);
         $this->assertSame(1, $result['pending_short_term_count']);
@@ -108,28 +108,21 @@ class ManualLongTermConflictServiceTest extends TestCase
         $this->assertSame([3], $approvedConflict['overlap_periods']);
     }
 
-    public function test_analyze_conflicts_ignores_imported_course_when_request_outside_semester_range(): void
+    public function test_analyze_conflicts_ignores_imported_course_when_request_outside_its_own_dates(): void
     {
         $service = app(ManualLongTermConflictService::class);
 
-        $semester = Semester::factory()->create([
-            'academic_year' => 114,
-            'semester' => 2,
-            'start_date' => '2026-03-01',
-            'end_date' => '2026-06-30',
-        ]);
 
         $classroom = Classroom::factory()->create();
         $slot1 = TimeSlot::factory()->create(['name' => '1', 'start_time' => '08:10:00', 'end_time' => '09:00:00']);
         $periodToSlotId = [1 => (int) $slot1->id];
 
         $importedCourse = CourseSchedule::factory()->create([
-            'semester_id' => $semester->id,
             'classroom_id' => $classroom->id,
             'day_of_week' => 1,
             'type' => 'course',
-            'start_date' => null,
-            'end_date' => null,
+            'start_date' => '2026-03-01',
+            'end_date' => '2026-06-30',
         ]);
         $importedCourse->timeSlots()->sync([$slot1->id]);
 
@@ -142,7 +135,7 @@ class ManualLongTermConflictServiceTest extends TestCase
             'periods_by_day' => [1 => [1]],
         ];
 
-        $result = $service->analyzeConflicts($validated, $semester, $periodToSlotId);
+        $result = $service->analyzeConflicts($validated, $periodToSlotId);
 
         $this->assertSame(0, $result['schedule_conflict_count']);
         $this->assertSame(0, $result['pending_short_term_count']);
@@ -154,12 +147,6 @@ class ManualLongTermConflictServiceTest extends TestCase
     {
         $service = app(ManualLongTermConflictService::class);
 
-        $semester = Semester::factory()->create([
-            'academic_year' => 114,
-            'semester' => 2,
-            'start_date' => '2026-03-01',
-            'end_date' => '2026-06-30',
-        ]);
 
         $classroom = Classroom::factory()->create();
 
@@ -175,7 +162,7 @@ class ManualLongTermConflictServiceTest extends TestCase
             ],
         ];
 
-        $result = $service->analyzeConflicts($validated, $semester, [1 => 12345]);
+        $result = $service->analyzeConflicts($validated, [1 => 12345]);
 
         $this->assertSame([], $result['conflicts']);
         $this->assertSame(0, $result['schedule_conflict_count']);
@@ -188,12 +175,6 @@ class ManualLongTermConflictServiceTest extends TestCase
     {
         $service = app(ManualLongTermConflictService::class);
 
-        $semester = Semester::factory()->create([
-            'academic_year' => 114,
-            'semester' => 2,
-            'start_date' => '2026-03-01',
-            'end_date' => '2026-06-30',
-        ]);
 
         $classroom = Classroom::factory()->create();
         $borrower = Borrower::factory()->create();
@@ -234,7 +215,7 @@ class ManualLongTermConflictServiceTest extends TestCase
             ],
         ];
 
-        $result = $service->analyzeConflicts($validated, $semester, $periodToSlotId);
+        $result = $service->analyzeConflicts($validated, $periodToSlotId);
 
         $pendingConflict = collect($result['conflicts'])->firstWhere('conflict_kind', 'short_term_pending');
 
@@ -269,12 +250,6 @@ class ManualLongTermConflictServiceTest extends TestCase
     {
         $service = app(ManualLongTermConflictService::class);
 
-        $semester = Semester::factory()->create([
-            'academic_year' => 114,
-            'semester' => 2,
-            'start_date' => '2026-03-01',
-            'end_date' => '2026-06-30',
-        ]);
 
         $classroom = Classroom::factory()->create();
         $borrower = Borrower::factory()->create();
@@ -310,7 +285,7 @@ class ManualLongTermConflictServiceTest extends TestCase
             ],
         ];
 
-        $result = $service->analyzeConflicts($validated, $semester, $periodToSlotId);
+        $result = $service->analyzeConflicts($validated, $periodToSlotId);
 
         $approvedConflict = collect($result['conflicts'])->firstWhere('conflict_kind', 'short_term_approved');
 
@@ -326,5 +301,33 @@ class ManualLongTermConflictServiceTest extends TestCase
             ->all();
 
         $this->assertCount(count(array_unique($slotKeys)), $slotKeys);
+    }
+
+    public function test_imported_course_conflicts_by_its_own_dates_even_without_any_semester(): void
+    {
+        $service = app(ManualLongTermConflictService::class);
+
+        $classroom = Classroom::factory()->create();
+        $slot1 = TimeSlot::factory()->create(['name' => '1', 'start_time' => '08:10:00', 'end_time' => '09:00:00']);
+
+        $course = CourseSchedule::factory()->create([
+            'classroom_id' => $classroom->id,
+            'day_of_week' => 1,
+            'type' => 'course',
+            'start_date' => '2026-09-01',
+            'end_date' => '2026-12-31',
+        ]);
+        $course->timeSlots()->sync([$slot1->id]);
+
+        $result = $service->analyzeConflicts([
+            'classroom_id' => $classroom->id,
+            'day_of_week' => [1],
+            'start_date' => '2026-12-01',
+            'end_date' => '2027-01-31',
+            'periods' => [1],
+            'periods_by_day' => [1 => [1]],
+        ], [1 => (int) $slot1->id]);
+
+        $this->assertSame(1, $result['schedule_conflict_count']);
     }
 }

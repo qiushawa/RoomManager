@@ -1,5 +1,5 @@
-import { ref } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { ref } from 'vue';
 
 export function useConfirmDelete<T extends { id: number }>() {
     const deleteTarget = ref<T | null>(null);
@@ -18,9 +18,10 @@ export function useConfirmDelete<T extends { id: number }>() {
     ) => {
         if (!deleteTarget.value) return;
 
-        const url = typeof endpoint === 'function'
-            ? endpoint(deleteTarget.value)
-            : endpoint;
+        const url =
+            typeof endpoint === 'function'
+                ? endpoint(deleteTarget.value)
+                : endpoint;
 
         router.delete(url, {
             preserveScroll: true,

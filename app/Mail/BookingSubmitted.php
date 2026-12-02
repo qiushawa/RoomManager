@@ -2,7 +2,9 @@
 
 namespace App\Mail;
 
+use App\Mail\Concerns\UsesMailTemplate;
 use App\Models\Booking;
+use App\Services\Mail\MailTemplates;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
@@ -11,7 +13,10 @@ use Illuminate\Support\Facades\URL;
 
 class BookingSubmitted extends Mailable
 {
-    use SerializesModels;
+    use SerializesModels, UsesMailTemplate;
+
+    /** 對應「系統設定 → 系統郵件」的郵件類型 */
+    public const TEMPLATE = MailTemplates::BOOKING_SUBMITTED;
 
     public Booking $booking;
 
@@ -40,10 +45,8 @@ class BookingSubmitted extends Mailable
 
         $this->booking = $booking;
         $this->timeSlots = $timeSlots;
-        $this->dateSummary = $booking->getDateSummaryData('Y年m月d日', true);
-        $this->dateSchedules = $booking->getDateSlotSchedules('Y年m月d日');
-        $this->totalSlotCount = collect($this->dateSchedules)
-            ->sum(fn (array $schedule) => count($schedule['slots']));
+        // 內容與日期格式依系統設定（未設定時與原本相同）
+        $this->useTemplate();
         $this->cancelUrl = $booking->exists
             ? URL::temporarySignedRoute('bookings.cancel.confirm', now()->addDays(7), ['booking' => $booking->getKey()])
             : null;
@@ -52,23 +55,21 @@ class BookingSubmitted extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: '【教室借用系統】您的借用申請已送出',
+            subject: $this->tpl['subject'],
         );
     }
 
     public function content(): Content
     {
-        return new Content(
-            markdown: 'emails.booking.submitted',
-            with: [
-                'booking' => $this->booking,
-                'timeSlots' => $this->timeSlots,
-                'dateSummary' => $this->dateSummary,
-                'dateSchedules' => $this->dateSchedules,
-                'totalSlotCount' => $this->totalSlotCount,
-                'cancelUrl' => $this->cancelUrl,
-            ],
-        );
+        // 文字與日期格式依「系統設定 → 系統郵件」
+        return $this->mailContent('emails.booking-submitted', [
+            'booking' => $this->booking,
+            'timeSlots' => $this->timeSlots,
+            'dateSummary' => $this->dateSummary,
+            'dateSchedules' => $this->dateSchedules,
+            'totalSlotCount' => $this->totalSlotCount,
+            'cancelUrl' => $this->cancelUrl,
+        ]);
     }
 
     public function attachments(): array

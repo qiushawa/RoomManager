@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Classroom;
+use App\Support\FilterInput;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -12,16 +14,16 @@ class AdminClassroomController extends Controller
     {
         $query = Classroom::query()->withCount('bookings');
 
-        if ($request->filled('status') && $request->input('status') !== 'all') {
-            if ($request->input('status') === 'enabled') {
-                $query->where('is_active', true);
-            } elseif ($request->input('status') === 'disabled') {
-                $query->where('is_active', false);
-            }
+        // 只接受純量值：網址被改成陣列時視為未填（避免 HTTP 500）
+        $status = FilterInput::string($request, 'status');
+        if ($status === 'enabled') {
+            $query->where('is_active', true);
+        } elseif ($status === 'disabled') {
+            $query->where('is_active', false);
         }
 
-        if ($request->filled('search')) {
-            $search = $request->input('search');
+        $search = FilterInput::string($request, 'search');
+        if ($search !== '') {
             $query->where(function ($builder) use ($search) {
                 $builder->where('code', 'like', "%{$search}%")
                     ->orWhere('name', 'like', "%{$search}%");
@@ -40,7 +42,7 @@ class AdminClassroomController extends Controller
 
         return Inertia::render('Admin/Rooms', [
             'classrooms' => $classrooms,
-            'filters' => $request->only(['status', 'search']),
+            'filters' => FilterInput::only($request, ['status', 'search']),
         ]);
     }
 
@@ -51,11 +53,16 @@ class AdminClassroomController extends Controller
             'name' => 'required|string|max:25',
         ]);
 
-        Classroom::create([
-            'code' => $validated['code'],
-            'name' => $validated['name'],
-            'is_active' => true,
-        ]);
+        // 同時送出相同代號時，兩筆都可能通過 unique 驗證；由資料庫唯一索引擋下後者並回報為欄位錯誤
+        try {
+            Classroom::create([
+                'code' => $validated['code'],
+                'name' => $validated['name'],
+                'is_active' => true,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return back()->withErrors(['code' => '教室代號已存在。'])->withInput();
+        }
 
         return back()->with('success', '教室已新增。');
     }
@@ -111,6 +118,14 @@ class AdminClassroomController extends Controller
     {
         if ($classroom->bookings()->exists()) {
             return back()->withErrors(['classroom' => '此教室有關聯的借用紀錄，無法刪除。']);
+        }
+
+        // 仍有進行中或尚未開始的課表／長期借用時不可刪除（已結束的保留為歷史紀錄）
+        $hasActiveSchedules = $classroom->courseSchedules()
+            ->whereDate('end_date', '>=', now()->toDateString())
+            ->exists();
+        if ($hasActiveSchedules) {
+            return back()->withErrors(['classroom' => '此教室仍有進行中或尚未開始的課表／長期借用，請先撤回後再刪除。']);
         }
 
         $classroom->delete();

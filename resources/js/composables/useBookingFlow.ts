@@ -3,10 +3,23 @@
  * 管理步驟、模態框顯示、表單驗證等
  */
 
-import type { ApplicantForm, Room, SelectedSlot, Step } from '@/types';
 import { API_ENDPOINTS } from '@/constants';
+import type {
+    ApplicantForm,
+    BookingRules,
+    Period,
+    Room,
+    SelectedSlot,
+    Step,
+} from '@/types';
+import type { ApplicantErrors, ApplicantField } from '@/utils/bookingRequest';
+import {
+    bookingRuleViolations,
+    groupSlotsByDate,
+    validateApplicant,
+} from '@/utils/bookingRequest';
 import { router } from '@inertiajs/vue3';
-import { reactive, ref } from 'vue';
+import { computed, reactive, ref } from 'vue';
 
 /** 預設表單值 */
 const DEFAULT_FORM: ApplicantForm = {
@@ -22,12 +35,17 @@ const DEFAULT_FORM: ApplicantForm = {
 export interface UseBookingFlowOptions {
     getTargetRoom: () => Room | null;
     getSelectedSlots: () => SelectedSlot[];
+    /** 節次（已選時段依節次排序用） */
+    getPeriods?: () => Period[];
+    /** 後台設定的借用規則（選取時即提示） */
+    getRules?: () => BookingRules | undefined;
     onReset?: () => void;
     onSubmitSuccess?: () => void;
 }
 
 export function useBookingFlow(options: UseBookingFlowOptions) {
-    const { getTargetRoom, getSelectedSlots, onReset, onSubmitSuccess } = options;
+    const { getTargetRoom, getSelectedSlots, onReset, onSubmitSuccess } =
+        options;
 
     // 當前步驟
     const currentStep = ref<Step>(1);
@@ -43,7 +61,7 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
     const openFeedbackModal = (
         title: string,
         message: string,
-        type: 'success' | 'error' | 'warning' = 'success'
+        type: 'success' | 'error' | 'warning' = 'success',
     ) => {
         feedbackTitle.value = title;
         feedbackMessage.value = message;
@@ -58,9 +76,37 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
     // 申請表單
     const applicantForm = reactive<ApplicantForm>({ ...DEFAULT_FORM });
 
+    /** 各欄位的錯誤（前端檢查或後端回傳），顯示在欄位下方 */
+    const fieldErrors = reactive<ApplicantErrors>({});
+    /** 與欄位無關的送出錯誤（例如時段已被借走），顯示在表單上方 */
+    const formError = ref('');
+    /** 送出中：避免重複送出 */
+    const processing = ref(false);
+
+    const clearErrors = () => {
+        for (const key of Object.keys(fieldErrors) as ApplicantField[]) {
+            delete fieldErrors[key];
+        }
+        formError.value = '';
+    };
+
+    const clearFieldError = (field: ApplicantField) => {
+        delete fieldErrors[field];
+    };
+
+    // 已選時段依日期分組、借用規則檢查（不符合時不能繼續）
+    const slotGroups = computed(() =>
+        groupSlotsByDate(getSelectedSlots(), options.getPeriods?.() ?? []),
+    );
+    const ruleViolations = computed(() => {
+        const rules = options.getRules?.();
+        return rules ? bookingRuleViolations(slotGroups.value, rules) : [];
+    });
+
     // 重設表單
     const resetForm = () => {
         Object.assign(applicantForm, DEFAULT_FORM);
+        clearErrors();
     };
 
     // 重設整個流程
@@ -69,14 +115,17 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
         resetForm();
         onReset?.();
         // url
-        router.visit(API_ENDPOINTS.home(), { preserveState: true, preserveScroll: true });
+        router.visit(API_ENDPOINTS.home(), {
+            preserveState: true,
+            preserveScroll: true,
+        });
     };
 
     // 進入下一步
     const nextStep = () => {
         const slots = getSelectedSlots();
 
-        if (slots.length === 0) return;
+        if (slots.length === 0 || ruleViolations.value.length > 0) return;
 
         // 顯示借用須知
         showGuidelinesModal.value = true;
@@ -85,6 +134,7 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
     // 須知確認後
     const onGuidelinesConfirmed = () => {
         showGuidelinesModal.value = false;
+        clearErrors();
         showBookingFormModal.value = true;
     };
 
@@ -93,30 +143,32 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
         currentStep.value = 1;
     };
 
-    // 提交表單
+    // 提交表單：有錯誤時表單保持開啟，錯誤顯示在欄位下方或表單上方
     const submitForm = () => {
+        if (processing.value) return;
         const targetRoom = getTargetRoom();
         const slots = getSelectedSlots();
+        clearErrors();
 
         if (!targetRoom) {
-            openFeedbackModal('資料不完整', '請先選擇教室後再送出。', 'warning');
+            formError.value = '請先選擇教室後再送出。';
             return;
         }
 
         if (slots.length === 0) {
-            openFeedbackModal('資料不完整', '請先選擇至少一個時段。', 'warning');
+            formError.value = '請先選擇至少一個時段。';
             return;
         }
 
-        // 驗證必填欄位
-        if (
-            !applicantForm.name ||
-            !applicantForm.identity_code ||
-            !applicantForm.email ||
-            !applicantForm.phone ||
-            !applicantForm.reason
-        ) {
-            openFeedbackModal('資料不完整', '請填寫完整資料（姓名、學號、Email、電話、事由為必填）。', 'warning');
+        if (ruleViolations.value.length > 0) {
+            formError.value = ruleViolations.value[0];
+            return;
+        }
+
+        // 驗證欄位（必填欄位與格式皆與後端一致）
+        const errors = validateApplicant(applicantForm);
+        if (Object.keys(errors).length > 0) {
+            Object.assign(fieldErrors, errors);
             return;
         }
 
@@ -143,7 +195,7 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
             .sort((a, b) => a.date.localeCompare(b.date));
 
         if (selections.length === 0) {
-            openFeedbackModal('資料不完整', '請先選擇有效的借用時段。', 'warning');
+            formError.value = '請先選擇有效的借用時段。';
             return;
         }
 
@@ -163,22 +215,36 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
         router.post(API_ENDPOINTS.bookings(), payload, {
             preserveState: true,
             preserveScroll: true,
+            onStart: () => {
+                processing.value = true;
+            },
+            onFinish: () => {
+                processing.value = false;
+            },
             onSuccess: () => {
                 showBookingFormModal.value = false;
+                // 保留聯絡資料方便再次申請，只清掉事由
+                applicantForm.reason = '';
                 onSubmitSuccess?.();
             },
             onError: (errors) => {
-                const firstError =
-                    errors['applicant.identity_code']
-                    || errors['applicant.name']
-                    || errors['applicant.email']
-                    || errors['applicant.phone']
-                    || errors['applicant.reason']
-                    || errors['date']
-                    || errors['time_slot_ids']
-                    || errors['selections']
-                    || '送出失敗，請稍後再試';
-                openFeedbackModal('送出失敗', firstError, 'error');
+                // applicant.* 對應到欄位，其餘顯示在表單上方
+                const others: string[] = [];
+                for (const [key, message] of Object.entries(errors)) {
+                    const field = key.startsWith('applicant.')
+                        ? (key.slice('applicant.'.length) as ApplicantField)
+                        : null;
+                    if (field && field in applicantForm) {
+                        fieldErrors[field] = message;
+                    } else {
+                        others.push(message);
+                    }
+                }
+                formError.value =
+                    others[0] ??
+                    (Object.keys(fieldErrors).length
+                        ? '請修正標示的欄位後再送出。'
+                        : '送出失敗，請稍後再試');
             },
         });
     };
@@ -192,6 +258,12 @@ export function useBookingFlow(options: UseBookingFlowOptions) {
         feedbackMessage,
         feedbackType,
         applicantForm,
+        fieldErrors,
+        formError,
+        processing,
+        slotGroups,
+        ruleViolations,
+        clearFieldError,
         resetForm,
         resetFlow,
         closeFeedbackModal,

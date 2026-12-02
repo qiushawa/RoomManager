@@ -1,6 +1,11 @@
 import type { BuildingCode, WeekdayOption } from '@/types';
 
-export const LONG_TERM_BUILDING_ORDER: BuildingCode[] = ['BCB', 'BGC', 'BRA', 'AIA'];
+export const LONG_TERM_BUILDING_ORDER: BuildingCode[] = [
+    'BCB',
+    'BGC',
+    'BRA',
+    'AIA',
+];
 
 export const LONG_TERM_BUILDING_LABELS: Record<BuildingCode, string> = {
     BCB: '跨領域',

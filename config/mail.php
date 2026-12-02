@@ -115,4 +115,7 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    // 新申請通知的管理員信箱（逗號分隔）；後台「系統設定」儲存後以後台設定為準
+    'admin_to' => env('MAIL_TO'),
+
 ];

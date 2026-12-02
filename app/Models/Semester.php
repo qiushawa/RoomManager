@@ -21,18 +21,13 @@ class Semester extends Model
         'end_date' => 'date',
     ];
 
-    public function courseSchedules()
-    {
-        return $this->hasMany(CourseSchedule::class);
-    }
-
     /**
      * 取得包含指定日期的學期
      */
     public static function findByDate($date)
     {
-        return static::where('start_date', '<=', $date)
-            ->where('end_date', '>=', $date)
+        return static::whereDate('start_date', '<=', $date)
+            ->whereDate('end_date', '>=', $date)
             ->first();
     }
 

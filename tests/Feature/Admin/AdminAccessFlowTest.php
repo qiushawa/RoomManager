@@ -19,16 +19,14 @@ class AdminAccessFlowTest extends TestCase
         $response->assertNotFound();
     }
 
-    public function test_authenticated_admin_without_semester_is_redirected_to_settings_from_dashboard(): void
+    public function test_authenticated_admin_without_semester_can_access_dashboard_and_course_import_page(): void
     {
         $admin = $this->createAdmin();
 
-        $response = $this
-            ->actingAs($admin, 'admin')
-            ->get(route('admin.dashboard'));
+        $this->actingAs($admin, 'admin');
 
-        $response->assertRedirect(route('admin.settings'));
-        $response->assertSessionHas('error');
+        $this->get(route('admin.dashboard'))->assertOk();
+        $this->get(route('admin.longTermBorrowing'))->assertOk();
     }
 
     public function test_authenticated_admin_with_semester_can_access_dashboard(): void
