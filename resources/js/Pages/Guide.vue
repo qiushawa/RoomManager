@@ -5,7 +5,7 @@
         <!-- 左側邊欄：與首頁相同的外觀，內容改為目錄 -->
         <template #left-sidebar>
             <SidebarBase
-                width="narrow"
+                width="medium"
                 visibility="md"
                 :background-image="buildingBg"
                 background-overlay="bg-gradient-to-b from-slate-900/80 via-slate-800/75 to-slate-900/90"
@@ -141,7 +141,7 @@
                         <section id="flow" class="guide-section">
                             <h3 class="guide-heading">使用者借用流程</h3>
                             <p>
-                                本系統提供一般使用者進行教室借用申請，流程採用線性三步驟：
+                                本系統提供一般使用者進行教室借用申請，共三步驟：
                             </p>
                             <ol
                                 class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2"
@@ -171,7 +171,7 @@
                             </ol>
                         </section>
 
-                        <section id="permissions" class="guide-section">
+                        <!-- <section id="permissions" class="guide-section">
                             <h3 class="guide-heading">適用對象與權限</h3>
                             <ul class="guide-list">
                                 <li>
@@ -182,7 +182,7 @@
                                     若使用者被列入黑名單或停權中，將無法提出新申請
                                 </li>
                             </ul>
-                        </section>
+                        </section> -->
 
                         <section id="enter" class="guide-section">
                             <h3 class="guide-heading">1. 進入系統</h3>
@@ -247,13 +247,13 @@
                         <section id="form" class="guide-section">
                             <h3 class="guide-heading">4. 填寫申請表單</h3>
                             <p>
-                                先閱讀「借用須知」並按「確認並繼續」，再填寫以下資訊後送出（標
+                                先閱讀「借用須知」並按「確認並繼續」，再填寫基本資訊後送出（標
                                 <span class="text-red-500">*</span> 為必填）：
                             </p>
                             <dl
                                 class="mt-3 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm"
                             >
-                                <template
+                                <!-- <template
                                     v-for="field in FORM_FIELDS"
                                     :key="field.label"
                                 >
@@ -268,11 +268,9 @@
                                     <dd class="text-gray-500">
                                         {{ field.note || '—' }}
                                     </dd>
-                                </template>
+                                </template> -->
                             </dl>
-                            <p class="mt-3">
-                                表單上方會列出所有借用日期與節數。欄位有誤時會直接標示在該欄位下方；送出失敗（例如時段剛被他人申請）時表單不會關閉，修正後可再次送出。
-                            </p>
+
                             <a
                                 :href="bookingFormImg"
                                 target="_blank"
@@ -306,11 +304,11 @@
                             <h3 class="guide-heading">6. 取消申請</h3>
                             <ul class="guide-list">
                                 <li>
-                                    點「申請已送出」通知信中的「取消申請」按鈕（簽章安全連結，7
+                                    點「申請已送出」通知信中的「取消申請」按鈕（7
                                     天內有效）
                                 </li>
                                 <li>
-                                    僅能取消仍在「待審核」的申請；已審核的申請請聯繫管理員
+                                    僅能取消仍在「待審核」的申請；已審核的申請請聯繫系辦
                                 </li>
                                 <li>取消後將釋放原先占用的時段</li>
                             </ul>
@@ -359,7 +357,7 @@
  * Guide - 使用導覽（站內頁面）
  *
  * 版面與首頁相同（AppLayout＋深色左側邊欄＋標題列）；左側邊欄為目錄，
- * 會標示目前閱讀到的段落。內容同 docs/user-guide.md，並顯示後台設定的借用規則。
+ * 會標示目前閱讀到的段落，並顯示後台設定的借用規則。
  */
 import { API_ENDPOINTS } from '@/constants';
 import { AppLayout, SidebarBase } from '@/layouts';
@@ -381,7 +379,6 @@ const STEPS = ['教室選擇', '節數選擇', '填寫表單'];
 
 const SECTIONS = [
     { id: 'flow', title: '借用流程' },
-    { id: 'permissions', title: '適用對象與權限' },
     { id: 'enter', title: '1. 進入系統' },
     { id: 'room-date', title: '2. 選擇教室與日期' },
     { id: 'slots', title: '3. 選擇借用節數' },
@@ -391,15 +388,16 @@ const SECTIONS = [
     { id: 'notes', title: '常見注意事項' },
 ];
 
-const FORM_FIELDS = [
-    { label: '姓名', required: true, note: '' },
-    { label: '學號/員工編號', required: true, note: '英文與數字，最多 8 碼' },
-    { label: 'Email', required: true, note: '審核結果會寄到這裡' },
-    { label: '電話', required: true, note: '可含連字號，最多 10 碼數字' },
-    { label: '科系', required: false, note: '' },
-    { label: '指導老師', required: true, note: '' },
-    { label: '借用事由', required: true, note: '' },
-];
+// 表單欄位清單（模板中的欄位說明目前已註解，還原時一併取消註解）
+// const FORM_FIELDS = [
+//     { label: '姓名', required: true, note: '' },
+//     { label: '學號/員工編號', required: true, note: '英文與數字，最多 8 碼' },
+//     { label: 'Email', required: true, note: '審核結果會寄到這裡' },
+//     { label: '電話', required: true, note: '可含連字號，最多 10 碼數字' },
+//     { label: '科系', required: false, note: '' },
+//     { label: '指導老師', required: true, note: '' },
+//     { label: '借用事由', required: true, note: '' },
+// ];
 
 /** 借用規則（0 表示不限制） */
 const ruleLines = computed(() => {
